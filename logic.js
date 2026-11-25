@@ -1,0 +1,557 @@
+// Čistá herná logika bez Three.js: mapy, kolízie, lúče, navigácia botov. Testy: node test.mjs
+export const R = 0.35, H = 1.75, STEP = 0.6;
+export const VEH_R = { car: 1.3, tank: 2.1, heli: 2.0, jet: 2.4, mg: 0.8 };
+
+const B = (x0, y0, z0, x1, y1, z1, k, c) => ({ min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)], k, c });
+// druhá polovica mapy = prvá otočená o 180° (férové pre obe strany)
+const rot = (b) => ({ ...b, min: [-b.max[0], b.min[1], -b.max[2]], max: [-b.min[0], b.max[1], -b.min[2]] });
+const rotV = (v) => ({ ...v, x: -v.x, z: -v.z, yaw: v.yaw + Math.PI });
+
+// deterministická náhoda: hostiteľ aj hosť si postavia presne rovnakú mapu
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const CONT = [0xb5452f, 0x2f6fb5, 0x3f8f4f, 0xc79a2a, 0x7a4fa0];
+const HOUSE = [0xe8dcc4, 0xd9b99b, 0xc7d3dd, 0xe6c27a, 0xbfc9b0, 0xd4a59a, 0xf0ece4];
+
+function arena(half, floor, wallH, floorPad = 0) {
+  const f = half + floorPad;
+  return [
+    B(-f, -1, -f, f, 0, f, floor),
+    B(-half - 1, 0, -half - 1, half + 1, wallH, -half, 'outer'), B(-half - 1, 0, half, half + 1, wallH, half + 1, 'outer'),
+    B(-half - 1, 0, -half, -half, wallH, half, 'outer'), B(half, 0, -half, half + 1, wallH, half, 'outer'),
+  ];
+}
+
+export function blockedAt(boxes, x, z, r) {
+  return near(boxes, x - r, z - r, x + r, z + r).some((b) => b.max[1] > 0.3 && b.min[1] < 2.5 && x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2]);
+}
+function freeSpots(boxes, half, n, rand, avoid) {
+  const out = [];
+  for (let i = 0; out.length < n && i < 20000; i++) {
+    const x = Math.round((rand() * 2 - 1) * (half - 5)), z = Math.round((rand() * 2 - 1) * (half - 5));
+    if (blockedAt(boxes, x, z, 1.5)) continue;
+    if (out.some(([a, c]) => Math.hypot(a - x, c - z) < 10) || avoid.some((v) => Math.hypot(v.x - x, v.z - z) < 8)) continue;
+    out.push([x, z]);
+  }
+  return out;
+}
+
+// ---------- mapy ----------
+export const MAPS = {
+  // hidden = mapa ostáva v kóde (testy logiky), ale v menu sa neponúka
+  sklad: { hidden: true, name: 'Sklad', info: 'malá · len pechota', half: 35, sky: 0xa9c9e2, fog: [45, 130] },
+  mesto: { name: 'Mestečko', info: 'veľká · autá, tanky, vrtuľníky', half: 80, sky: 0xb8d4ea, fog: [70, 280] },
+  pristav: { hidden: true, name: 'Prístav', info: 'veľká · kontajnery, žeriavy, vrtuľníky', half: 90, sky: 0x9fb8cc, fog: [60, 260] },
+  zakladna: { hidden: true, name: 'Púštna základňa', info: 'obrovská · tanky, vrtuľníky, stíhačky', half: 120, sky: 0xe6d3ad, fog: [100, 450] },
+  // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
+  sabinov: { name: 'Sabinov – Námestie', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
+  komenskeho: { name: 'Sídlisko – Zombie', info: 'spolu proti horde od Orkucian', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+};
+
+function sklad() {
+  const c = [
+    ...arena(35, 'floor', 5),
+    // stredná veža: plošina na pilieroch, schody z východu a západu, zábradlie s medzerou pri schodoch
+    B(-5, 2.5, -5, 5, 3, 5, 'platform'),
+    B(-5, 3, 4.7, 5, 4, 5, 'low'), B(-5, 3, -5, 5, 4, -4.7, 'low'),
+    B(4.7, 3, -5, 5, 4, -1.5, 'low'), B(4.7, 3, 1.5, 5, 4, 5, 'low'),
+    B(-5, 3, -5, -4.7, 4, -1.5, 'low'), B(-5, 3, 1.5, -4.7, 4, 5, 'low'),
+  ];
+  for (const [px, pz] of [[-4.6, -4.6], [4, -4.6], [-4.6, 4], [4, 4]]) c.push(B(px, 0, pz, px + 0.6, 2.5, pz + 0.6, 'pillar'));
+  for (let k = 1; k <= 5; k++) {
+    const top = 3 - 0.5 * k;
+    c.push(B(5 + (k - 1) * 0.8, 0, -1.5, 5 + k * 0.8, top, 1.5, 'stairs'));
+    c.push(B(-5 - k * 0.8, 0, -1.5, -5 - (k - 1) * 0.8, top, 1.5, 'stairs'));
+  }
+  const wh = 3.2, t = 0.4;
+  const half = [
+    B(17, 0, 24 - t, 27, wh, 24, 'wall'), B(27 - t, 0, 16, 27, wh, 24, 'wall'),
+    B(17, 0, 16, 21, wh, 16 + t, 'wall'), B(23, 0, 16, 27, wh, 16 + t, 'wall'),
+    B(17, 0, 16, 17 + t, wh, 19, 'wall'), B(17, 0, 21, 17 + t, wh, 24, 'wall'),
+    B(16.8, wh, 15.8, 27.2, wh + 0.3, 24.2, 'roof'),
+    B(24.5, 0, 21.5, 25.7, 1.2, 22.7, 'crate'), B(19, 0, 22.2, 20.2, 1.2, 23.4, 'crate'),
+    B(-22, 0, 10, -16, 2.6, 12.4, 'container', CONT[0]), B(-22, 2.6, 10, -16, 5.2, 12.4, 'container', CONT[1]),
+    B(8, 0, 20, 10.4, 2.6, 26, 'container', CONT[2]), B(26, 0, 4, 32, 2.6, 6.4, 'container', CONT[3]),
+    B(-30, 0, 22, -24, 2.6, 24.4, 'container', CONT[4]),
+    B(12, 0, 11, 13.2, 1.2, 12.2, 'crate'), B(13.2, 0, 11, 14.4, 1.2, 12.2, 'crate'), B(12.6, 1.2, 11, 13.8, 2.4, 12.2, 'crate'),
+    B(-10, 0, 24, -8.8, 1.2, 25.2, 'crate'), B(-30, 0, 8, -28.8, 1.2, 9.2, 'crate'), B(-28.8, 0, 8, -27.6, 1.2, 9.2, 'crate'),
+    B(-6, 0, 12, -2, 1.1, 12.4, 'low'), B(2, 0, 15, 6, 1.1, 15.4, 'low'),
+    B(-30, 0, 3, -24, 1.1, 3.4, 'low'), B(14, 0, 2, 14.4, 1.1, 7, 'low'), B(-14, 0, 30, -13.6, 1.1, 34, 'low'),
+  ];
+  return { boxes: [...c, ...half, ...half.map(rot)], spawns: [[30, 30], [-30, -30], [30, -30], [-30, 30], [0, 31], [0, -31], [31, 0], [-31, 0]], vehicles: [] };
+}
+
+function mesto() {
+  const r = rng(11), half = 80, b = arena(half, 'asphalt', 7);
+  const C = [-51, -17, 17, 51];
+  for (const cx of C) for (const cz of C) {
+    b.push(B(cx - 12, 0, cz - 12, cx + 12, 0.15, cz + 12, 'sidewalk'));
+    if (cx === 17 && cz === -17) { // park so živým plotom a stromami, v strede pristáva vrtuľník
+      for (const [x0, z0, x1, z1] of [[-11, -11, -2, -10.4], [2, -11, 11, -10.4], [-11, 10.4, -2, 11], [2, 10.4, 11, 11], [-11, -11, -10.4, -2], [-11, 2, -10.4, 11], [10.4, -11, 11, -2], [10.4, 2, 11, 11]]) {
+        b.push(B(cx + x0, 0, cz + z0, cx + x1, 1.1, cz + z1, 'hedge'));
+      }
+      for (const [tx, tz] of [[-7, -7], [7, -7], [-7, 7], [7, 7], [-7, 0], [7, 0]]) {
+        b.push(B(cx + tx - 0.3, 0, cz + tz - 0.3, cx + tx + 0.3, 3, cz + tz + 0.3, 'trunk'), B(cx + tx - 1.8, 3, cz + tz - 1.8, cx + tx + 1.8, 6, cz + tz + 1.8, 'leaves'));
+      }
+      continue;
+    }
+    if (cx === -17 && cz === 17) { // kostol s vežou
+      b.push(B(cx - 5, 0, cz - 3, cx + 5, 9, cz + 10, 'building', 0xf0ece4), B(cx - 3, 0, cz - 9, cx + 3, 24, cz - 3, 'building', 0xe8dcc4));
+      continue;
+    }
+    for (const [x0, x1] of [[cx - 11, cx - 1.5], [cx + 1.5, cx + 11]]) for (const [z0, z1] of [[cz - 11, cz - 1.5], [cz + 1.5, cz + 11]]) {
+      if (r() < 0.12) continue; // prázdna parcela
+      b.push(B(x0, 0, z0, x1, 6 + Math.floor(r() * 4) * 3, z1, 'building', HOUSE[Math.floor(r() * HOUSE.length)]));
+    }
+  }
+  b.push(B(-2.5, 0, -2.5, 2.5, 0.9, 2.5, 'low'), B(-0.6, 0, -0.6, 0.6, 2.4, 0.6, 'pillar')); // fontána
+  const roads = [-34, 0, 34, -71.5, 71.5];
+  for (let i = 0; i < 22; i++) { // zátarasy na krajoch ciest
+    const c = roads[Math.floor(r() * roads.length)], t = Math.round((r() * 2 - 1) * 70), along = r() < 0.5, off = (r() < 0.5 ? -1 : 1) * 3.5;
+    if (roads.some((q) => Math.abs(t - q) < 8)) continue;
+    const [x, z] = along ? [c + off, t] : [t, c + off];
+    b.push(along ? B(x - 0.3, 0, z - 1.5, x + 0.3, 1.1, z + 1.5, 'low') : B(x - 1.5, 0, z - 0.3, x + 1.5, 1.1, z + 0.3, 'low'));
+  }
+  const P = Math.PI;
+  const vehicles = [
+    { type: 'car', x: -34, z: -55, yaw: 0 }, { type: 'car', x: 34, z: 55, yaw: P }, { type: 'car', x: 0, z: -60, yaw: 0 },
+    { type: 'car', x: 0, z: 60, yaw: P }, { type: 'car', x: -60, z: 0, yaw: -P / 2 }, { type: 'car', x: 60, z: 0, yaw: P / 2 },
+    { type: 'tank', x: -71.5, z: -60, yaw: 0 }, { type: 'tank', x: 71.5, z: 60, yaw: P },
+    { type: 'heli', x: 17, z: -17, yaw: 0 }, { type: 'heli', x: -71.5, z: 71.5, yaw: P },
+  ];
+  return { boxes: b, spawns: freeSpots(b, half, 24, r, vehicles), vehicles };
+}
+
+function pristav() {
+  const r = rng(23), half = 90, b = arena(half, 'floor', 6);
+  const P = Math.PI;
+  const vehicles = [
+    { type: 'car', x: 0, z: -30, yaw: 0 }, { type: 'car', x: 0, z: 30, yaw: P }, { type: 'car', x: -50, z: 0, yaw: -P / 2 }, { type: 'car', x: 50, z: 0, yaw: P / 2 },
+    { type: 'tank', x: -80, z: -78, yaw: P }, { type: 'tank', x: 80, z: 78, yaw: 0 },
+    { type: 'heli', x: 0, z: 0, yaw: 0 }, { type: 'heli', x: -80, z: 70, yaw: P },
+  ];
+  for (let z = -58; z <= 54; z += 9) { // rady kontajnerov, medzi nimi uličky
+    if (Math.abs(z) < 8) continue;
+    for (let x = -72; x < 70;) {
+      const len = r() < 0.5 ? 6 : 12;
+      if (Math.abs(x + len / 2) < 9 || r() < 0.2) { x += len + 4; continue; } // hlavná ulica a voľné miesta
+      const stack = 1 + Math.floor(r() * 3);
+      for (let s = 0; s < stack; s++) b.push(B(x, s * 2.6, z, x + len, (s + 1) * 2.6, z + 2.4, 'container', CONT[Math.floor(r() * CONT.length)]));
+      x += len + (r() < 0.5 ? 1 : 4);
+    }
+  }
+  for (const cx of [-45, 0, 45]) { // žeriavy na nábreží
+    for (const [lx, lz] of [[-7, 63], [6, 63], [-7, 78], [6, 78]]) b.push(B(cx + lx, 0, lz, cx + lx + 1, 28, lz + 1, 'crane'));
+    b.push(B(cx - 7.5, 28, 62, cx + 7.5, 30.5, 80, 'crane'));
+  }
+  b.push(B(-62, 0, -84, -26, 11, -70, 'building', 0x9aa3ab), B(26, 0, -84, 62, 11, -70, 'building', 0xa89a8a));
+  for (let i = 0; i < 14; i++) {
+    const x = Math.round((r() * 2 - 1) * 80), z = 66 + Math.round(r() * 10);
+    if (!blockedAt(b, x, z, 1) && !vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 5)) b.push(B(x, 0, z, x + 1.2, 1.2, z + 1.2, 'crate'));
+  }
+  return { boxes: b, spawns: freeSpots(b, half, 24, r, vehicles), vehicles };
+}
+
+function zakladna() {
+  const r = rng(37), half = 120, b = arena(half, 'sand', 4, 110);
+  for (let i = 0; i < 46; i++) { // skaly v strede
+    const x = Math.round((r() * 2 - 1) * 105), z = Math.round((r() * 2 - 1) * 70), w = 3 + r() * 8, d = 3 + r() * 8, h = 1.5 + r() * 6;
+    if (Math.hypot(x, z) < 8) continue;
+    b.push(B(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, 'rock'));
+  }
+  for (let i = 0; i < 18; i++) { // ruiny múrov
+    const x = Math.round((r() * 2 - 1) * 100), z = Math.round((r() * 2 - 1) * 65), along = r() < 0.5, l = 3 + r() * 5;
+    b.push(along ? B(x - 0.3, 0, z - l, x + 0.3, 1.2, z + l, 'low') : B(x - l, 0, z - 0.3, x + l, 1.2, z + 0.3, 'low'));
+  }
+  const P = Math.PI;
+  const base = [ // základňa na juhu, sever je jej otočená kópia
+    B(-80, 0, -110, 60, 0.04, -98, 'runway'),
+    B(70, 0, -114, 92, 8, -113, 'hangar'), B(70, 0, -114, 71, 8, -96, 'hangar'), B(91, 0, -114, 92, 8, -96, 'hangar'), B(69.5, 8, -114.5, 92.5, 8.6, -95.5, 'roof'),
+    B(-100, 0, -96, -93, 18, -89, 'building', 0xcfc6b4),
+    B(-30, 0, -86, -21, 2.2, -81, 'concrete'), B(18, 0, -86, 27, 2.2, -81, 'concrete'),
+    B(-8, 0, -78, 8, 1.2, -77.4, 'low'), B(40, 0, -70, 41, 1.2, -60, 'low'), B(-50, 0, -70, -49, 1.2, -60, 'low'),
+  ];
+  const bv = [
+    { type: 'jet', x: -72, z: -104, yaw: -P / 2 }, { type: 'heli', x: 104, z: -80, yaw: P },
+    { type: 'tank', x: -40, z: -92, yaw: P }, { type: 'tank', x: 0, z: -92, yaw: P },
+    { type: 'car', x: 40, z: -90, yaw: P }, { type: 'car', x: 50, z: -90, yaw: P },
+  ];
+  const vehicles = [...bv, ...bv.map(rotV)];
+  const boxes = [...b, ...base, ...base.map(rot)];
+  return { boxes, spawns: freeSpots(boxes, half, 26, r, vehicles), vehicles };
+}
+
+// ---------- reálne mapy z OSM ----------
+const polyArea = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+const bbox = (p) => [Math.min(...p.map((a) => a[0])), Math.min(...p.map((a) => a[1])), Math.max(...p.map((a) => a[0])), Math.max(...p.map((a) => a[1]))];
+
+// pôdorys budovy → zrážkové boxy: obdĺžnik = 1 box, iný tvar = pásy po 1,5 m (vykresľuje sa presný tvar, toto je len kolízia)
+function bldBoxes(poly, h, k, out) {
+  const [x0, z0, x1, z1] = bbox(poly);
+  if (polyArea(poly) > 0.82 * (x1 - x0) * (z1 - z0)) { out.push({ ...B(x0, 0, z0, x1, h, z1, k), hide: 1 }); return; }
+  const ax = x1 - x0 >= z1 - z0, lo = ax ? x0 : z0, hi = ax ? x1 : z1, S = 1.5;
+  for (let s = lo; s < hi; s += S) {
+    const c = Math.min(s + S / 2, hi - 0.01), e = Math.min(s + S, hi), cr = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], a0 = ax ? p[0] : p[1], a1 = ax ? q[0] : q[1];
+      if (a0 <= c !== a1 <= c) { const t = (c - a0) / (a1 - a0), b0 = ax ? p[1] : p[0], b1 = ax ? q[1] : q[0]; cr.push(b0 + t * (b1 - b0)); }
+    }
+    cr.sort((a, b) => a - b);
+    for (let j = 0; j + 1 < cr.length; j += 2) out.push({ ...(ax ? B(s, 0, cr[j], e, h, cr[j + 1], k) : B(cr[j], 0, s, cr[j + 1], h, e, k)), hide: 1 });
+  }
+}
+
+// najsilnejšia základňa: schody na strechu, zábradlie, HESCO val s bránami, vrecia s pieskom, bunker-veža, guľomety, tank
+function fortify(J, base, b, vehicles) {
+  const [bx0, bz0, bx1, bz1] = bbox(base.poly), bh = base.h, ax = bx1 - bx0 >= bz1 - bz0;
+  const [A0, A1, C0, C1] = ax ? [bx0, bx1, bz0, bz1] : [bz0, bz1, bx0, bx1];
+  const P = (a0, y0, c0, a1, y1, c1, k) => (ax ? B(a0, y0, c0, a1, y1, c1, k) : B(c0, y0, a0, c1, y1, a1, k));
+  const XZ = (a, c) => (ax ? [a, c] : [c, a]);
+  const free = (a0, c0, a1, c1) => { const t = P(a0, 0, c0, a1, 3, c1); return !b.some((q) => q.max[1] > 0.3 && q.min[1] < 3 && overlap(t, q)); };
+  const out = [];
+  // schody pozdĺž dlhej steny (na tej strane, kde je miesto)
+  const n = Math.ceil(bh / 0.5), dep = Math.max(0.45, Math.min(0.7, (A1 - A0 - 6) / (n + 3)));
+  const side = free(A0 + 1, C1, A0 + 2 + (n + 3) * dep, C1 + 2.6) ? 1 : -1, c0 = side > 0 ? C1 : C0 - 2.4, c1 = side > 0 ? C1 + 2.4 : C0;
+  for (let k = 0; k < n - 1; k++) out.push(P(A0 + 2 + k * dep, 0, c0, A0 + 2 + (k + 1) * dep, (k + 1) * 0.5, c1, 'stairs'));
+  const L0 = A0 + 2 + (n - 1) * dep, L1 = L0 + 2.4;
+  out.push(P(L0, 0, c0, L1, bh - 0.4, c1, 'stairs')); // plošina pri streche
+  // zábradlie na streche s medzerou pri schodoch
+  const y0 = bh, y1 = bh + 1;
+  const far = side > 0 ? [C0, C0 + 0.3] : [C1 - 0.3, C1], st = side > 0 ? [C1 - 0.3, C1] : [C0, C0 + 0.3];
+  out.push(P(A0, y0, far[0], A1, y1, far[1], 'low'), P(A0, y0, C0, A0 + 0.3, y1, C1, 'low'), P(A1 - 0.3, y0, C0, A1, y1, C1, 'low'));
+  out.push(P(A0, y0, st[0], L0 - 0.2, y1, st[1], 'low'), P(L1 + 0.2, y0, st[0], A1, y1, st[1], 'low'));
+  // HESCO val 9 m okolo bytovky, brány v strede každej strany, pred bránami vrecia s pieskom
+  const g = 9, ra0 = A0 - g, ra1 = A1 + g, rc0 = C0 - g, rc1 = C1 + g, T = 1.1, Hh = 2.2;
+  const wall = (a0, c0_, a1, c1_) => { if (free(a0, c0_, a1, c1_)) out.push(P(a0, 0, c0_, a1, Hh, c1_, 'hesco')); };
+  const midA = (ra0 + ra1) / 2, midC = (rc0 + rc1) / 2;
+  for (let a = ra0; a < ra1; a += 4) {
+    const e = Math.min(a + 4, ra1);
+    if (Math.abs((a + e) / 2 - midA) < 3) continue;
+    wall(a, rc0, e, rc0 + T); wall(a, rc1 - T, e, rc1);
+  }
+  for (let c = rc0 + T; c < rc1 - T; c += 4) {
+    const e = Math.min(c + 4, rc1 - T);
+    if (Math.abs((c + e) / 2 - midC) < 3) continue;
+    wall(ra0, c, ra0 + T, e); wall(ra1 - T, c, ra1, e);
+  }
+  const sb = (a0, c0_, a1, c1_) => { if (free(a0, c0_, a1, c1_)) out.push(P(a0, 0, c0_, a1, 1.1, c1_, 'sandbag')); };
+  sb(midA - 2.5, rc0 - 4, midA + 2.5, rc0 - 3.2); sb(midA - 2.5, rc1 + 3.2, midA + 2.5, rc1 + 4);
+  sb(ra0 - 4, midC - 2.5, ra0 - 3.2, midC + 2.5); sb(ra1 + 3.2, midC - 2.5, ra1 + 4, midC + 2.5);
+  // bunker-veža v rohu valu so schodmi (vnútri valu)
+  const ta = ra0 + T + 0.2, tc = side > 0 ? rc0 + T + 0.2 : rc1 - T - 3.2;
+  if (free(ta, tc, ta + 3, tc + 3)) {
+    out.push(P(ta, 0, tc, ta + 3, 4.2, tc + 3, 'concrete'));
+    for (let k = 0; k < 8; k++) out.push(P(ta + 3 + k * 0.6, 0, tc, ta + 3 + (k + 1) * 0.6, 4.2 - (k + 1) * 0.5, tc + 1.4, 'stairs'));
+    out.push(P(ta, 4.2, tc, ta + 3, 5.1, tc + 0.25, 'sandbag'), P(ta, 4.2, tc, ta + 0.25, 5.1, tc + 3, 'sandbag'));
+    const [mx, mz] = XZ(ta + 1.5, tc + 1.5);
+    out.push(B(mx - 0.8, 4.2, mz - 0.8, mx + 0.8, 4.8, mz + 0.8, 'concrete'));
+    vehicles.push({ type: 'mg', x: mx, z: mz, y: 4.8, yaw: 0 });
+  }
+  // guľomet na streche a tank na dvore
+  const [rx, rz] = XZ((A0 + A1) / 2, (C0 + C1) / 2);
+  out.push(B(rx - 0.9, bh, rz - 0.9, rx + 0.9, bh + 0.8, rz + 0.9, 'concrete')); // podstavec, nech guľomet strieľa ponad zábradlie
+  vehicles.push({ type: 'mg', x: rx, z: rz, y: bh + 0.8, yaw: 0 });
+  const tcx = side > 0 ? C0 - 4.5 : C1 + 4.5;
+  if (free((A0 + A1) / 2 - 3.5, tcx - 2.2, (A0 + A1) / 2 + 3.5, tcx + 2.2)) { const [tx, tz] = XZ((A0 + A1) / 2, tcx); vehicles.push({ type: 'tank', x: tx, z: tz, yaw: ax ? Math.PI / 2 : 0 }); }
+  b.push(...out);
+  return XZ(A0 + 0.5, side > 0 ? C1 + 4 : C0 - 4); // zásobovacia debna pri schodoch
+}
+const overlap = (a, q) => a.min[0] < q.max[0] && a.max[0] > q.min[0] && a.min[2] < q.max[2] && a.max[2] > q.min[2];
+
+// schodíky z debien na strechy garáží
+function garageSteps(J, b) {
+  let done = 0;
+  for (const g of J.buildings) {
+    if (g.kind !== 'garage' || polyArea(g.poly) < 30 || done >= 14) continue;
+    const [x0, z0, x1, z1] = bbox(g.poly), ax = x1 - x0 >= z1 - z0, h = g.h;
+    for (const end of [1, -1]) {
+      const steps = [];
+      for (let k = 1; k <= 4; k++) {
+        const a = end > 0 ? (ax ? x1 : z1) + (k - 1) * 0.7 : (ax ? x0 : z0) - k * 0.7, c = ax ? z0 + 0.3 : x0 + 0.3;
+        steps.push({ ...(ax ? B(a, 0, c, a + 0.7, (h * k) / 5, c + 1.4, 'crate') : B(c, 0, a, c + 1.4, (h * k) / 5, a + 0.7, 'crate')), fix: 1 }); // schody sa nedajú rozstrieľať
+      }
+      if (steps.every((s) => !b.some((q) => q.max[1] > 0.3 && overlap(s, q)))) { b.push(...steps); done++; break; }
+    }
+  }
+}
+
+export const inPoly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+export function distSeg(x, z, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+}
+// OSM tu stromy nemá: rozsej ich po parkoch a trávnikoch (mimo ciest, budov, vozidiel a základne)
+function scatterTrees(J, b) {
+  const r = rng(5), out = [], P = J.pois || {};
+  const bad = (x, z) => Math.abs(x) > J.half - 3 || Math.abs(z) > J.half - 3 || blockedAt(b, x, z, 1.5) || out.some((t) => Math.hypot(t[0] - x, t[1] - z) < 5)
+    || (P.base && Math.hypot(P.base[0] - x, P.base[1] - z) < 30) || (P.vehicles || []).some((v) => Math.hypot(v.x - x, v.z - z) < 5)
+    || (J.roads || []).some((rd) => rd.pts.some((p, i) => i && distSeg(x, z, rd.pts[i - 1], p) < rd.w / 2 + 1.5));
+  for (const a of J.areas || []) {
+    if (!/park|grass|meadow|forest/.test(a.kind) || a.poly.length < 3) continue;
+    const [x0, z0, x1, z1] = bbox(a.poly), n = Math.min(40, Math.round(polyArea(a.poly) / 120));
+    for (let i = 0, k = 0; k < n && i < n * 8; i++) {
+      const x = Math.round((x0 + r() * (x1 - x0)) * 10) / 10, z = Math.round((z0 + r() * (z1 - z0)) * 10) / 10;
+      if (inPoly(a.poly, x, z) && !bad(x, z)) { out.push([x, z]); k++; }
+    }
+  }
+  return out;
+}
+
+export function osmMap(J) {
+  const half = J.half, b = arena(half, J.ground === 'grass' ? 'grass' : 'asphalt', 5, 160).map((q) => (q.k === 'outer' ? { ...q, hide: 1 } : q));
+  // OSM na sídlisku nemá poschodia: veľký obytný blok = panelák (4 poschodia, plochá strecha)
+  if (J.pois?.baseBuildingId) for (const g of J.buildings) if (g.kind === 'other' && polyArea(g.poly) >= 280) Object.assign(g, { kind: 'bytovka', h: Math.max(g.h, 13), roof: 'flat' });
+  for (const g of J.buildings) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
+  if (!J.trees?.length) J.trees = scatterTrees(J, b);
+  for (const [x, z] of J.trees) b.push({ ...B(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25, 'trunk'), hide: 1 });
+  const P = J.pois || {};
+  if (P.plagueColumn) { const [x, z] = P.plagueColumn; b.push(B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'concrete'), B(x - 0.35, 1.2, z - 0.35, x + 0.35, 8, z + 0.35, 'pillar')); }
+  if (P.fountain) { const [x, z] = P.fountain; b.push(B(x - 2.5, 0, z - 2.5, x + 2.5, 0.8, z - 2.1, 'low'), B(x - 2.5, 0, z + 2.1, x + 2.5, 0.8, z + 2.5, 'low'), B(x - 2.5, 0, z - 2.1, x - 2.1, 0.8, z + 2.1, 'low'), B(x + 2.1, 0, z - 2.1, x + 2.5, 0.8, z + 2.1, 'low')); }
+  const vehicles = [...(P.vehicles || [])];
+  let supply = null;
+  const base = J.buildings.find((g) => g.id === P.baseBuildingId);
+  if (base) { garageSteps(J, b); supply = fortify(J, base, b, vehicles); }
+  const yaw0 = P.orkucany && P.base ? Math.atan2(-(P.orkucany[0] - P.base[0]), -(P.orkucany[1] - P.base[1])) : 0;
+  for (const v of vehicles) if (v.type === 'mg') v.yaw = yaw0; // guľomety mieria k Orkucanom
+  // dáta z OSM nie sú dokonalé: nechaj len body vnútri mapy, mimo prekážok a dosiahnuteľné pešo z hlavného miesta
+  const G = buildGrid(b, half), home = (P.playerSpawns || [])[0] || P.base || P.square || [0, 0], F = flowField(G, [home]);
+  const ok = ([x, z]) => Math.abs(x) < half - 4 && Math.abs(z) < half - 4 && !blockedAt(b, x, z, 0.8) && F[Math.floor(x + half) * G.n + Math.floor(z + half)] < 65535;
+  const keep = (l) => (l || []).filter(ok);
+  const spawns = keep(P.spawns);
+  // vrtuľník: prvé voľné miesto v kruhoch okolo domova (nie na spawne ani pri inom vozidle)
+  heli: for (let d = 10; d < half; d += 5) for (let a = 0; a < 8; a++) {
+    const x = Math.round(home[0] + Math.cos(a * Math.PI / 4) * d), z = Math.round(home[1] + Math.sin(a * Math.PI / 4) * d);
+    if (!ok([x, z]) || blockedAt(b, x, z, 4.5) || [...vehicles, ...spawns.map(([sx, sz]) => ({ x: sx, z: sz }))].some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
+    vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
+    break heli;
+  }
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, render: J };
+}
+
+const BUILD = { sklad, mesto, pristav, zakladna };
+// data = JSON reálnej mapy (len pre mapy s osm: true)
+export function buildMap(id, data) {
+  const key = MAPS[id] ? id : 'sklad';
+  const m = MAPS[key].osm ? { id: key, ...MAPS[key], ...osmMap(data) } : { id: key, ...MAPS[key], ...BUILD[key]() };
+  m.playerSpawns ||= m.spawns;
+  m.zombieSpawns ||= [];
+  indexBoxes(m.boxes, m.half);
+  return m;
+}
+
+// ---------- priestorový index: boxy v mriežke 8×8 m, aby lúče a kolízie nemuseli prechádzať všetky ----------
+const CELL = 8;
+let stamp = 1;
+export function indexBoxes(boxes, half) {
+  const off = half + 24, n = Math.ceil((2 * off) / CELL), cells = new Array(n * n), big = [];
+  for (const b of boxes) {
+    const i0 = Math.floor((b.min[0] + off) / CELL), i1 = Math.floor((b.max[0] + off) / CELL);
+    const j0 = Math.floor((b.min[2] + off) / CELL), j1 = Math.floor((b.max[2] + off) / CELL);
+    if (i0 < 0 || j0 < 0 || i1 >= n || j1 >= n || (i1 - i0 + 1) * (j1 - j0 + 1) > 80) { big.push(b); continue; }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) (cells[i * n + j] ||= []).push(b);
+  }
+  boxes.idx = { off, n, cells, big };
+  return boxes;
+}
+// statické boxy + pohyblivé (vozidlá) bez kopírovania celej mapy
+export const withExtra = (boxes, extra) => (boxes.idx ? Object.assign([], { idx: boxes.idx, extra }) : boxes.concat(extra));
+
+export function near(boxes, x0, z0, x1, z1) {
+  const I = boxes.idx;
+  if (!I) return boxes;
+  stamp++;
+  const out = I.big.slice();
+  if (boxes.extra) for (const b of boxes.extra) out.push(b);
+  const i0 = Math.max(0, Math.floor((x0 + I.off) / CELL)), i1 = Math.min(I.n - 1, Math.floor((x1 + I.off) / CELL));
+  const j0 = Math.max(0, Math.floor((z0 + I.off) / CELL)), j1 = Math.min(I.n - 1, Math.floor((z1 + I.off) / CELL));
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const c = I.cells[i * I.n + j];
+    if (c) for (const b of c) if (b._s !== stamp) { b._s = stamp; out.push(b); }
+  }
+  return out;
+}
+
+// ---------- lúče a kolízie ----------
+// lúč o + d*t proti boxu; vráti t alebo -1
+export function rayBox(o, d, b, maxT) {
+  let tmin = 0, tmax = maxT;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) { if (o[i] < b.min[i] || o[i] > b.max[i]) return -1; continue; }
+    let t1 = (b.min[i] - o[i]) / d[i], t2 = (b.max[i] - o[i]) / d[i];
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return -1;
+  }
+  return tmin;
+}
+
+// kde lúč z boxu vyjde (na prestrely); o môže byť aj vnútri
+export function rayExit(o, d, b) {
+  let tmax = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) continue;
+    tmax = Math.min(tmax, Math.max((b.min[i] - o[i]) / d[i], (b.max[i] - o[i]) / d[i]));
+  }
+  return tmax;
+}
+
+// najbližší zásah mapy: { t, b }. S indexom ide lúč bunku po bunke (2D DDA) a skončí pri prvom zásahu.
+export function rayHit(o, d, boxes, maxT) {
+  let best = maxT, hb = null;
+  const test = (b) => { const t = rayBox(o, d, b, best); if (t >= 0 && t < best) { best = t; hb = b; } };
+  const I = boxes.idx;
+  if (!I) { for (const b of boxes) test(b); return { t: best, b: hb }; }
+  for (const b of I.big) test(b);
+  if (boxes.extra) for (const b of boxes.extra) test(b);
+  stamp++;
+  const x = o[0] + I.off, z = o[2] + I.off, dx = d[0], dz = d[2];
+  let i = Math.floor(x / CELL), j = Math.floor(z / CELL), t = 0;
+  const si = dx > 0 ? 1 : -1, sj = dz > 0 ? 1 : -1;
+  const ddx = Math.abs(dx) > 1e-9 ? CELL / Math.abs(dx) : Infinity, ddz = Math.abs(dz) > 1e-9 ? CELL / Math.abs(dz) : Infinity;
+  let tx = ddx === Infinity ? Infinity : (dx > 0 ? (i + 1) * CELL - x : x - i * CELL) / Math.abs(dx);
+  let tz = ddz === Infinity ? Infinity : (dz > 0 ? (j + 1) * CELL - z : z - j * CELL) / Math.abs(dz);
+  while (t <= best) {
+    if (i >= 0 && j >= 0 && i < I.n && j < I.n) {
+      const c = I.cells[i * I.n + j];
+      if (c) for (const b of c) if (b._s !== stamp) { b._s = stamp; test(b); }
+    }
+    if (tx < tz) { t = tx; tx += ddx; i += si; } else { t = tz; tz += ddz; j += sj; }
+    if (t === Infinity) break;
+  }
+  return { t: best, b: hb };
+}
+export const rayMap = (o, d, boxes, maxT) => rayHit(o, d, boxes, maxT).t;
+
+const hits = (b, x, y, z, r, h) => x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2] && y + h > b.min[1] && y < b.max[1];
+export const bodyFree = (boxes, x, y, z, r = R, h = H) => !near(boxes, x - r - 1, z - r - 1, x + r + 1, z + r + 1).some((b) => hits(b, x, y, z, r, h));
+
+function axis(p, i, d, boxes, r, h, step) {
+  if (!d) return false;
+  const k = i === 0 ? 'x' : 'z';
+  p[k] += d;
+  let hit = false;
+  for (const b of boxes) {
+    if (!hits(b, p.x, p.y, p.z, r, h)) continue;
+    const up = b.max[1] - p.y;
+    if (p.onGround && up > 0 && up <= step && bodyFree(boxes, p.x, b.max[1], p.z, r, h)) { p.y = b.max[1]; continue; } // schod
+    p[k] = d > 0 ? b.min[i] - r - 1e-4 : b.max[i] + r + 1e-4;
+    hit = true;
+  }
+  return hit;
+}
+
+// posunie telo (p.x/y/z = spodok) s kolíziami; veľkosť p.r/p.h/p.step (inak vojak). Nastaví p.onGround, vráti true pri náraze do steny.
+export function moveBody(p, dx, dy, dz, all) {
+  const r = p.r ?? R, h = p.h ?? H, step = p.step ?? STEP, m = r + 1;
+  const boxes = near(all, Math.min(p.x, p.x + dx) - m, Math.min(p.z, p.z + dz) - m, Math.max(p.x, p.x + dx) + m, Math.max(p.z, p.z + dz) + m);
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / 0.2));
+  let landed = false, blocked = false;
+  for (let s = 0; s < n; s++) {
+    blocked = axis(p, 0, dx / n, boxes, r, h, step) || blocked;
+    blocked = axis(p, 2, dz / n, boxes, r, h, step) || blocked;
+    p.y += dy / n;
+    for (const b of boxes) {
+      if (!hits(b, p.x, p.y, p.z, r, h)) continue;
+      if (dy <= 0) { p.y = b.max[1]; landed = true; } else p.y = b.min[1] - h - 1e-4;
+      p.vy = 0;
+    }
+  }
+  p.onGround = landed;
+  return blocked;
+}
+
+// ---------- navigácia botov ----------
+// mriežka 1×1 m: 1 = prekážka vo výške tela
+export function buildGrid(boxes, half) {
+  const n = half * 2, g = new Uint8Array(n * n);
+  for (const b of boxes) {
+    if (!(b.max[1] > 0.3 && b.min[1] < 1.8)) continue;
+    const i0 = Math.max(0, Math.floor(b.min[0] + half - 1)), i1 = Math.min(n - 1, Math.ceil(b.max[0] + half));
+    const j0 = Math.max(0, Math.floor(b.min[2] + half - 1)), j1 = Math.min(n - 1, Math.ceil(b.max[2] + half));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const x = i - half + 0.5, z = j - half + 0.5;
+      if (x + 0.45 > b.min[0] && x - 0.45 < b.max[0] && z + 0.45 > b.min[2] && z - 0.45 < b.max[2]) g[i * n + j] = 1;
+    }
+  }
+  return { g, n, half };
+}
+
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+// BFS po mriežke; vráti body [x,z] alebo null
+export function findPath({ g, n, half }, x0, z0, x1, z1) {
+  const cell = (v) => Math.max(0, Math.min(n - 1, Math.floor(v + half)));
+  const s = cell(x0) * n + cell(z0), goal = cell(x1) * n + cell(z1);
+  if (g[goal]) return null;
+  const prev = new Int32Array(n * n).fill(-1);
+  prev[s] = s;
+  const q = [s];
+  for (let h = 0; h < q.length && prev[goal] === -1; h++) {
+    const c = q[h], ci = (c / n) | 0, cj = c % n;
+    for (const [di, dj] of DIRS) {
+      const i = ci + di, j = cj + dj;
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const k = i * n + j;
+      if (g[k] || prev[k] !== -1) continue;
+      if (di && dj && (g[ci * n + j] || g[i * n + cj])) continue; // nerež rohy
+      prev[k] = c;
+      q.push(k);
+    }
+  }
+  if (prev[goal] === -1) return null;
+  const path = [];
+  for (let c = goal; c !== s; c = prev[c]) path.push([((c / n) | 0) - half + 0.5, (c % n) - half + 0.5]);
+  return path.reverse();
+}
+
+// ---------- horda: jedna „mapa vzdialeností“ od hráčov pre všetkých zombíkov naraz ----------
+function freeCellNear({ g, n, half }, x, z) {
+  const ci = Math.max(0, Math.min(n - 1, Math.floor(x + half))), cj = Math.max(0, Math.min(n - 1, Math.floor(z + half)));
+  for (let r = 0; r <= 10; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    const i = ci + di, j = cj + dj;
+    if (i >= 0 && j >= 0 && i < n && j < n && !g[i * n + j]) return i * n + j;
+  }
+  return -1;
+}
+// BFS z viacerých zdrojov [[x,z],...]; hráč na streche = najbližšia voľná bunka pod ním
+export function flowField(G, sources) {
+  const { g, n } = G, dist = new Uint16Array(n * n).fill(65535), q = new Int32Array(n * n);
+  let qh = 0, qt = 0;
+  for (const [x, z] of sources) { const c = freeCellNear(G, x, z); if (c >= 0 && dist[c]) { dist[c] = 0; q[qt++] = c; } }
+  while (qh < qt) {
+    const c = q[qh++], ci = (c / n) | 0, cj = c % n, nd = dist[c] + 1;
+    for (let k = 0; k < 4; k++) {
+      const i = ci + DIRS[k][0], j = cj + DIRS[k][1];
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const e = i * n + j;
+      if (!g[e] && dist[e] > nd) { dist[e] = nd; q[qt++] = e; }
+    }
+  }
+  return dist;
+}
+// kam má zombík z (x,z) spraviť ďalší krok: stred susednej bunky bližšie k hráčom, alebo null
+export function flowStep({ g, n, half }, dist, x, z) {
+  const ci = Math.max(0, Math.min(n - 1, Math.floor(x + half))), cj = Math.max(0, Math.min(n - 1, Math.floor(z + half))), c = ci * n + cj;
+  let best = g[c] ? 65535 : dist[c], bi = -1, bj = -1;
+  for (const [di, dj] of DIRS) {
+    const i = ci + di, j = cj + dj;
+    if (i < 0 || j < 0 || i >= n || j >= n || g[i * n + j]) continue;
+    if (di && dj && (g[ci * n + j] || g[i * n + cj])) continue;
+    const v = dist[i * n + j] + (di && dj ? 0.4 : 0);
+    if (v < best) { best = v; bi = i; bj = j; }
+  }
+  return bi < 0 ? null : [bi - half + 0.5, bj - half + 0.5];
+}
+
+export function randomFree({ g, n, half }) {
+  for (let i = 0; i < 500; i++) { const c = (Math.random() * n * n) | 0; if (!g[c]) return [((c / n) | 0) - half + 0.5, (c % n) - half + 0.5]; }
+  return [0, 0];
+}

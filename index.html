@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Švagor Strike">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.json">
+<title>Švagor Strike</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "peerjs": "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm"
+} }
+</script>
+<style>
+:root { --acc: #ffb020; --acc2: #ff6a2a; --ok: #5dff7a; --bad: #ff4d3d; --panel: rgba(16, 20, 26, .93); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: #eef1f4; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.hidden { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+.screen { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; overflow-y: auto; touch-action: pan-y;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 40%, rgba(8, 12, 18, .3), rgba(4, 6, 9, .88)); }
+.panel { width: min(940px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 10px 26px; padding: 6px; }
+@media (min-width: 640px) { .panel.two { grid-template-columns: 1.1fr 1fr; align-items: center; } }
+.panel.narrow { width: min(470px, 100%); text-align: center; background: var(--panel); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 16px 20px; gap: 9px; }
+h1 { margin: 0; font-size: clamp(36px, 7.5vw, 70px); line-height: .88; font-weight: 900; font-style: italic; letter-spacing: .01em; text-shadow: 0 3px 0 #000, 0 0 34px rgba(255,140,40,.35); }
+h1 span { display: block; color: var(--acc); }
+h2 { margin: 0; font-weight: 900; letter-spacing: .06em; }
+.sub { margin: 2px 0 4px; opacity: .7; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+.col { display: flex; flex-direction: column; gap: 9px; }
+.big { width: 100%; padding: 13px 14px; border: 0; border-radius: 10px; background: #2a323d; font-weight: 800; letter-spacing: .05em; font-size: 15px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); }
+.big:active { transform: translateY(1px); filter: brightness(1.15); }
+.big.hot { background: linear-gradient(180deg, var(--acc), var(--acc2)); color: #1a1205; }
+input, select { font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.45); color: #fff; width: 100%; -webkit-user-select: text; user-select: text; }
+input[type=checkbox] { width: 22px; height: 22px; justify-self: start; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; }
+#code { flex: 0 0 112px; text-align: center; letter-spacing: .3em; font-weight: 800; }
+.wsel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wbtn { padding: 8px 4px; border-radius: 9px; border: 2px solid transparent; background: rgba(255,255,255,.08); font-weight: 900; font-size: 13px; letter-spacing: .04em; }
+.wbtn small { display: block; font-weight: 500; opacity: .7; font-size: 10px; letter-spacing: 0; }
+.wbtn.sel { border-color: var(--acc); background: rgba(255,176,32,.18); }
+details { background: rgba(255,255,255,.05); border-radius: 10px; padding: 8px 10px; }
+summary { cursor: pointer; font-weight: 700; opacity: .85; }
+.set { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 8px; font-size: 14px; text-align: left; }
+.set select, .set input:not([type=checkbox]) { padding: 7px 8px; }
+.help { font-size: 12.5px; opacity: .65; line-height: 1.45; margin: 2px 0 0; }
+.code { font-size: 64px; font-weight: 900; letter-spacing: .18em; color: var(--acc); line-height: 1.1; }
+#lobS, #endS { min-height: 1.4em; opacity: .9; margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+td, th { padding: 5px 8px; text-align: left; } th { opacity: .6; font-size: 12px; }
+tr.me td { color: var(--acc); font-weight: 800; } .n { text-align: right; font-variant-numeric: tabular-nums; }
+
+#touch { position: fixed; inset: 0; z-index: 2; touch-action: none; }
+.tb { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.13); border: 2px solid rgba(255,255,255,.35); font-weight: 900; font-size: 13px; letter-spacing: .04em; color: #fff; text-shadow: 0 1px 2px #000; }
+.tb.dn { background: rgba(255,255,255,.32); }
+#bFire { right: calc(26px + env(safe-area-inset-right)); bottom: 36px; width: 98px; height: 98px; background: rgba(255,70,50,.3); border-color: rgba(255,130,110,.75); font-size: 16px; }
+#bFireL { left: calc(22px + env(safe-area-inset-left)); top: 42%; width: 66px; height: 66px; background: rgba(255,70,50,.25); border-color: rgba(255,130,110,.6); }
+#bAds { right: calc(142px + env(safe-area-inset-right)); bottom: 104px; width: 62px; height: 62px; }
+#bAds.on, #bCrouch.on { background: rgba(255,176,32,.45); border-color: var(--acc); }
+#bJump { right: calc(36px + env(safe-area-inset-right)); bottom: 150px; width: 62px; height: 62px; }
+#bCrouch { right: calc(112px + env(safe-area-inset-right)); bottom: 176px; width: 52px; height: 52px; font-size: 12px; }
+#bRel { right: calc(140px + env(safe-area-inset-right)); bottom: 30px; width: 56px; height: 56px; }
+#bPause { right: calc(12px + env(safe-area-inset-right)); top: 8px; width: 42px; height: 42px; border-radius: 10px; }
+#stick { position: absolute; left: calc(115px + env(safe-area-inset-left)); top: calc(100% - 105px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: rgba(255,255,255,.06); opacity: .4; pointer-events: none; }
+#stick.on { opacity: 1; }
+#knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.45); }
+
+#hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+#vign { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 42%, rgba(170,0,0,.9) 100%); opacity: 0; }
+#scope { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0 min(44vh, 44vw), #000 calc(min(44vh, 44vw) + 1px)); }
+#scope::before, #scope::after { content: ''; position: absolute; background: rgba(0,0,0,.85); }
+#scope::before { left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; }
+#scope::after { top: 50%; left: 0; right: 0; height: 2px; margin-top: -1px; }
+#mini { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 10px; width: 118px; height: 118px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(10,14,18,.55); }
+#uavon { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 132px; width: 118px; text-align: center; font-size: 11px; font-weight: 900; color: var(--ok); letter-spacing: .1em; text-shadow: 0 1px 2px #000; }
+#streaks { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); display: flex; gap: 10px; }
+.sbtn { pointer-events: auto; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--acc); background: rgba(255,176,32,.25); font-weight: 900; font-size: 13px; letter-spacing: .06em; text-shadow: 0 1px 2px #000; animation: pulse .8s infinite alternate; }
+@keyframes pulse { to { background: rgba(255,176,32,.55); } }
+#top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 900; text-shadow: 0 2px 3px #000; }
+#sc { font-size: 17px; letter-spacing: .04em; background: rgba(0,0,0,.45); padding: 4px 14px; border-radius: 8px; white-space: nowrap; }
+#timer { font-size: 12px; opacity: .85; margin-top: 3px; letter-spacing: .06em; }
+#feed { position: absolute; top: 100px; right: max(12px, env(safe-area-inset-right)); text-align: right; font-size: 13px; font-weight: 700; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+#feed div { background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 6px; animation: fin .2s; }
+.fa { color: #7cc0ff; } .fb { color: #ff8a7a; } .fw { opacity: .75; font-size: 11px; margin: 0 6px; }
+@keyframes fin { from { opacity: 0; transform: translateX(20px); } }
+#cross { position: absolute; left: 50%; top: 50%; --g: 6px; }
+#cross i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+#cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--g)); }
+#cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--g); }
+#cross i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-9px - var(--g)); }
+#cross i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--g); }
+#cross::after { content: ''; position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; background: #fff; }
+#cross.on i, #cross.on::after { background: var(--bad); }
+#cross.ads i { display: none; }
+#cross.ads::after { background: var(--bad); width: 5px; height: 5px; left: -2.5px; top: -2.5px; }
+#hitm { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; }
+#hitm::before, #hitm::after { content: ''; position: absolute; left: 14px; top: 0; width: 2.5px; height: 30px; background: linear-gradient(#fff 0 34%, transparent 34% 66%, #fff 66%); }
+#hitm::before { transform: rotate(45deg); } #hitm::after { transform: rotate(-45deg); }
+#hitm.head::before, #hitm.head::after { background: linear-gradient(#ffd23a 0 34%, transparent 34% 66%, #ffd23a 66%); }
+#hitm.kill::before, #hitm.kill::after { background: linear-gradient(var(--bad) 0 38%, transparent 38% 62%, var(--bad) 62%); width: 3.5px; }
+#hitm.go { animation: hm .2s ease-out; }
+#hitm.go.kill { animation: hm .45s ease-out; }
+@keyframes hm { from { opacity: 1; transform: scale(1.35); } to { opacity: 0; transform: scale(1); } }
+#dmgdir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%; border-top: 7px solid rgba(255,40,30,.95); opacity: 0; filter: drop-shadow(0 0 6px red); }
+#pop { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#pop div { font-weight: 900; font-size: 22px; font-style: italic; color: var(--acc); text-shadow: 0 2px 0 #000, 0 0 14px rgba(255,150,40,.6); animation: pop 1.8s forwards; white-space: nowrap; }
+#pop div.red { color: var(--bad); }
+body.touch #pop div { font-size: 18px; }
+@keyframes pop { 0% { opacity: 0; transform: scale(1.8); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+#rel { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); font-weight: 900; letter-spacing: .15em; color: var(--acc); text-shadow: 0 2px 2px #000; }
+#hpw { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: 200px; height: 9px; background: rgba(0,0,0,.5); border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+#hpb { height: 100%; width: 100%; background: linear-gradient(90deg, #4ade80, #a3e635); transition: width .15s; }
+#hpw.veh #hpb { background: linear-gradient(90deg, #f59e0b, #fde047); }
+#bUse { position: absolute; right: calc(64px + env(safe-area-inset-right)); top: 8px; white-space: nowrap; }
+#mapSel { flex: 0 0 52%; }
+#slots { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: 6px; }
+.slot { pointer-events: auto; padding: 7px 9px; border-radius: 8px; border: 2px solid rgba(255,255,255,.25); background: rgba(20,24,30,.55); font-weight: 900; font-size: 12px; white-space: nowrap; }
+.slot.sel { border-color: var(--acc); background: rgba(255,176,32,.3); }
+#bUse { right: calc(12px + env(safe-area-inset-right)); top: 56px; } /* pod tlačidlami, nech neprekrýva skóre */
+#bBag { position: absolute; right: calc(64px + env(safe-area-inset-right)); top: 8px; animation: none; background: rgba(20,24,30,.6); font-size: 18px; padding: 6px 10px; }
+#bPing { position: absolute; right: calc(116px + env(safe-area-inset-right)); top: 8px; animation: none; background: rgba(20,24,30,.6); font-size: 18px; padding: 6px 10px; }
+#perks { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 7; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.7); padding: 8px 10px; border-radius: 10px; font-weight: 900; font-size: 12px; white-space: nowrap; }
+#perks .ibtn { min-width: 96px; color: #fff; }
+#tut { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); padding: 10px; }
+#tut ul { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; text-align: left; }
+#touch .tb { transform: scale(var(--bs, 1)); }
+#fxbar { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-weight: 900; text-shadow: 0 2px 3px #000; white-space: nowrap; }
+#bag { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
+#bagGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+.ibtn { padding: 6px 4px; border-radius: 9px; border: 2px solid rgba(255,255,255,.15); background: rgba(255,255,255,.08); font-weight: 800; font-size: 12px; }
+.ibtn b { display: block; font-size: 22px; } .ibtn i { color: var(--acc); font-style: normal; } .ibtn small { display: block; font-weight: 500; opacity: .7; font-size: 10px; }
+.ibtn:disabled { opacity: .3; }
+#ammo { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: 14px; text-align: right; text-shadow: 0 2px 3px #000; font-weight: 900; }
+body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 28px; text-align: center; }
+#am { font-size: 26px; } #amx { opacity: .6; font-size: 14px; margin-left: 3px; }
+#wn { display: block; font-size: 11px; opacity: .75; letter-spacing: .08em; text-transform: uppercase; }
+
+#death { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: radial-gradient(ellipse, rgba(60,0,0,.2), rgba(30,0,0,.65)); }
+#death h2 { font-size: 36px; color: var(--bad); font-style: italic; text-shadow: 0 3px 0 #000; }
+#death p { margin: 0; text-shadow: 0 1px 2px #000; }
+#death .wsel { width: min(460px, 92vw); }
+#rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: #0b0f14; font-weight: 800; font-size: 20px; text-align: center; padding: 30px; }
+#rotate b { font-size: 60px; }
+@media (orientation: portrait) { body.touch.playing #rotate { display: flex; } }
+#toast { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.88); padding: 10px 16px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; max-width: 90vw; }
+#toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="touch" class="hidden">
+  <div id="stick"><div id="knob"></div></div>
+  <div class="tb" id="bFireL" data-b="fire">PAĽ</div>
+  <div class="tb" id="bFire" data-b="fire">PAĽ</div>
+  <div class="tb" id="bAds" data-b="ads">MIER</div>
+  <div class="tb" id="bJump" data-b="jump">SKOK</div>
+  <div class="tb" id="bCrouch" data-b="crouch">ČUP</div>
+  <div class="tb" id="bRel" data-b="reload">NABI</div>
+  <div class="tb" id="bPause" data-b="pause">II</div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="vign"></div>
+  <div id="scope" class="hidden"></div>
+  <canvas id="mini" width="236" height="236"></canvas>
+  <div id="uavon" class="hidden">● UAV AKTÍVNE</div>
+  <div id="streaks"><button class="sbtn hidden" id="s0" data-b="s0">UAV</button><button class="sbtn hidden" id="s1" data-b="s1">NÁLET</button></div>
+  <div id="top"><div id="sc"></div><div id="timer"></div></div>
+  <div id="feed"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="hitm"></div>
+  <div id="dmgdir"></div>
+  <div id="pop"></div>
+  <div id="rel" class="hidden">NABÍJAM…</div>
+  <button class="sbtn hidden" id="bUse" data-b="use">NASTÚPIŤ</button>
+  <button class="sbtn" id="bBag" data-b="bag">🎒</button>
+  <button class="sbtn" id="bPing" data-b="ping">📍</button>
+  <div id="fxbar"></div>
+  <div id="slots"><button class="slot sel" id="w0" data-b="w0">1 🔫</button><button class="slot" id="w1" data-b="w1">2 .357</button><button class="slot" id="w2" data-b="w2">3 🔪</button><button class="slot" id="w3" data-b="w3">4 💣</button><button class="slot" id="w4" data-b="w4">5 🚀</button></div>
+  <div id="hpw"><div id="hpb"></div></div>
+  <div id="ammo"><b id="am">30</b><span id="amx">/ 30</span><span id="wn"></span></div>
+</div>
+
+<div id="death" class="hidden">
+  <h2>ELIMINÁCIA</h2>
+  <p id="deathBy"></p>
+  <p class="help">Vyber zbraň na ďalší život</p>
+  <div class="wsel"></div>
+  <p id="deathT"></p>
+</div>
+
+<div id="bag" class="hidden">
+  <div class="panel narrow"><h2>🎒 BATOH <button id="bagX" class="big" style="width:auto;float:right;padding:4px 12px">✕</button></h2><div id="bagGrid"></div><p class="help">Každý účinok trvá 10 sekúnd. Batohy nájdeš na mape.</p></div>
+</div>
+
+<div id="perks" class="hidden"></div>
+<div id="tut" class="hidden">
+  <div class="panel narrow"><h2>AKO SA HRÁ</h2><ul id="tutT"></ul><button id="tutX" class="big hot">ROZUMIEM</button></div>
+</div>
+
+<div id="menu" class="screen">
+  <div class="panel two">
+    <div class="col">
+      <h1>ŠVAGOR<span>STRIKE</span></h1>
+      <p class="sub">Prestrelka na mobil pre dvoch</p>
+      <input id="name" maxlength="12" placeholder="Tvoje meno" autocomplete="off">
+      <p id="rank" class="help"></p>
+      <div class="row"><select id="mapSel" data-cfg="map"></select><span id="mapInfo" class="help"></span></div>
+      <div class="wsel"></div>
+      <details>
+        <summary>Nastavenia zápasu</summary>
+        <div class="set">
+          <span>Režim</span><select data-cfg="mode"><option value="ffa">Každý sám za seba</option><option value="coop">Švagri spolu proti botom</option><option value="gun">Preteky zbraní</option></select>
+          <span>Počasie</span><select data-cfg="weather"><option value="day">Deň</option><option value="night">Noc</option><option value="rain">Dážď</option></select>
+          <span>Boti</span><select data-cfg="bots" data-num><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select>
+          <span>Obtiažnosť</span><select data-cfg="diff" data-num><option value="0">Ľahká</option><option value="1">Stredná</option><option value="2">Ťažká</option></select>
+          <span>Limit zabití</span><select data-cfg="limit" data-num><option>10</option><option>20</option><option>30</option></select>
+          <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+          <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
+          <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
+          <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
+        </div>
+      </details>
+    </div>
+    <div class="col">
+      <button id="bHost" class="big hot">VYTVORIŤ HRU PRE ŠVAGRA</button>
+      <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
+      <button id="bSolo" class="big">TRÉNING S BOTMI</button>
+      <button id="bDaily" class="big"></button>
+      <p class="help" id="helpText"></p>
+    </div>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="lobT">Kód hry</h2>
+    <div id="lobCode" class="code">····</div>
+    <p id="lobMap" class="help"></p>
+    <button id="bShare" class="big hot">📤 POSLAŤ ŠVAGROVI</button>
+    <p id="lobS"></p>
+    <button id="bStart" class="big">▶ ŠTART</button>
+    <button id="bBack" class="big">Späť</button>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel narrow">
+    <h2>PAUZA</h2>
+    <div class="set">
+      <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
+      <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
+      <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
+    </div>
+    <p class="help" id="pauseHelp"></p>
+    <button id="bResume" class="big hot">POKRAČOVAŤ</button>
+    <button id="bQuit" class="big">ODÍSŤ DO MENU</button>
+  </div>
+</div>
+
+<div id="end" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="endT"></h2>
+    <table id="endTab"></table>
+    <p id="endS"></p>
+    <button id="bAgain" class="big hot">ODVETA</button>
+    <button id="bEndMenu" class="big">MENU</button>
+  </div>
+</div>
+
+<div id="rotate"><b>⟳</b>Otoč telefón na šírku</div>
+<div id="toast"></div>
+
+<script type="module" src="game.js"></script>
+<script>
+setTimeout(function () { if (!window.gameReady) { var t = document.getElementById('toast'); t.textContent = 'Hra sa nenačítala – skontroluj internet a obnov stránku.'; t.classList.add('on'); } }, 12000);
+</script>
+</body>
+</html>
