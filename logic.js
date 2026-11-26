@@ -256,6 +256,34 @@ function houseBoxes(g, out, roadD) {
   return [x0, z0, x1, z1];
 }
 
+// horor na sídlisku: horiaci sud v každom rohu dvora základne a vyhorené autá na cestách (tu kolízie, vzhľad a oheň kreslí game.js)
+function horrorProps(J, base, b, vehicles, segs) {
+  const r = rng(13), out = [], P = J.pois || {}, [x0, z0, x1, z1] = bbox(base.poly), bc = [(x0 + x1) / 2, (z0 + z1) / 2];
+  const pts = [...(P.playerSpawns || []), ...(P.spawns || [])];
+  const free = (x, z, rr) => Math.abs(x) < J.half - 6 && Math.abs(z) < J.half - 6 && !blockedAt(b, x, z, rr)
+    && !vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 6) && !pts.some(([a, c]) => Math.hypot(a - x, c - z) < 3);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    for (let d = 3.5; d < 7; d += 0.5) {
+      const x = sx < 0 ? x0 - d : x1 + d, z = sz < 0 ? z0 - d : z1 + d;
+      if (!free(x, z, 0.8)) continue;
+      b.push({ ...B(x - 0.3, 0, z - 0.3, x + 0.3, 1, z + 0.3, 'barrel'), hide: 1 });
+      out.push({ t: 'barrel', x, z, yaw: 0, fire: true });
+      break;
+    }
+  }
+  const road = segs.filter((s) => s[2] >= 5);
+  for (let i = 0, n = 0; i < 500 && n < 6 && road.length; i++) {
+    const [p, q] = road[Math.floor(r() * road.length)], t = r(), x = Math.round((p[0] + (q[0] - p[0]) * t) * 100) / 100, z = Math.round((p[1] + (q[1] - p[1]) * t) * 100) / 100, d = Math.hypot(x - bc[0], z - bc[1]);
+    if (d < 25 || d > 130 || out.some((o) => o.t === 'wreck' && Math.hypot(o.x - x, o.z - z) < 22) || !free(x, z, 2.6)) continue;
+    const yaw = Math.atan2(-(q[0] - p[0]), -(q[1] - p[1])) + (r() - 0.5) * 0.8 + (r() < 0.3 ? Math.PI / 2 : 0); // pozdĺž cesty, občas zabočené naprieč
+    const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)), hx = c * 0.95 + s * 2.1, hz = s * 0.95 + c * 2.1;
+    b.push({ ...B(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'wreck'), hide: 1 });
+    out.push({ t: 'wreck', x, z, yaw, fire: n < 3 }); // prvé tri ešte horia, ostatné len dymia
+    n++;
+  }
+  return out;
+}
+
 // najsilnejšia základňa: schody na strechu, zábradlie, HESCO val s bránami, vrecia s pieskom, bunker-veža, guľomety, tank
 function fortify(J, base, b, vehicles) {
   const [bx0, bz0, bx1, bz1] = bbox(base.poly), bh = base.h, ax = bx1 - bx0 >= bz1 - bz0;
@@ -371,7 +399,8 @@ export function osmMap(J) {
   const vehicles = [...(P.vehicles || [])];
   let supply = null;
   const base = J.buildings.find((g) => g.id === P.baseBuildingId);
-  if (base) { garageSteps(J, b); supply = fortify(J, base, b, vehicles); }
+  let props = [];
+  if (base) { garageSteps(J, b); supply = fortify(J, base, b, vehicles); props = horrorProps(J, base, b, vehicles, segs); }
   const yaw0 = P.orkucany && P.base ? Math.atan2(-(P.orkucany[0] - P.base[0]), -(P.orkucany[1] - P.base[1])) : 0;
   for (const v of vehicles) if (v.type === 'mg') v.yaw = yaw0; // guľomety mieria k Orkucanom
   // dáta z OSM nie sú dokonalé: nechaj len body vnútri mapy, mimo prekážok a dosiahnuteľné pešo z hlavného miesta
@@ -386,7 +415,7 @@ export function osmMap(J) {
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
     break heli;
   }
-  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, render: J };
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, render: J };
 }
 
 const BUILD = { sklad, mesto, pristav, zakladna };

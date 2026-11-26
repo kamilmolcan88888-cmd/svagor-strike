@@ -151,12 +151,37 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
 #rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: #0b0f14; font-weight: 800; font-size: 20px; text-align: center; padding: 30px; }
 #rotate b { font-size: 60px; }
 @media (orientation: portrait) { body.touch.playing #rotate { display: flex; } }
+/* príbeh: výber misie a titulky dabingu */
+#storyList { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; max-height: 52vh; overflow-y: auto; }
+.mis { text-align: left; padding: 8px 12px; border-radius: 10px; border: 2px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); color: #eef1f4; }
+.mis b { display: block; font-size: 15px; } .mis small { opacity: .7; font-size: 12px; }
+.mis.sel { border-color: var(--acc); background: rgba(255,176,32,.18); } .mis:disabled { opacity: .4; }
+#storyList h3.ch { margin: 8px 0 0; font-size: 12px; letter-spacing: .14em; opacity: .7; }
+#sub { position: fixed; left: 50%; bottom: 132px; transform: translateX(-50%); z-index: 6; max-width: min(640px, 88vw); background: rgba(0,0,0,.66); padding: 7px 14px; border-radius: 8px; font-size: 15px; line-height: 1.35; text-align: center; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#sub b { margin-right: 6px; }
+body.touch #sub { font-size: 13px; bottom: 118px; }
+/* horor na sídlisku: úvodný titulok, filmové zrno, tmavé okraje, písmo nápisov */
+#intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #000; color: #d2cbbf; font-family: Georgia, 'Times New Roman', serif; text-align: center; }
+#intro.go { display: flex; animation: intro 5.5s ease forwards; }
+#intro h1 { margin: 0; font-size: 44px; font-weight: 400; letter-spacing: .45em; text-indent: .45em; }
+#intro p { margin: 0; font-size: 15px; letter-spacing: .12em; font-style: italic; opacity: .8; }
+@keyframes intro { 0%, 35% { opacity: 1; background: #000; } 65% { opacity: 1; background: rgba(0,0,0,0); } 100% { opacity: 0; background: rgba(0,0,0,0); } }
+#grain, #shade { position: fixed; pointer-events: none; z-index: 2; display: none; }
+body.horror.playing #grain, body.horror.playing #shade { display: block; }
+#shade { inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.62) 100%); }
+#grain { inset: -60px; opacity: .085; animation: grain .5s steps(1) infinite; }
+@keyframes grain { 0% { transform: translate(0,0); } 25% { transform: translate(-31px,17px); } 50% { transform: translate(23px,-29px); } 75% { transform: translate(-13px,-21px); } }
+body.horror #pop div { color: #e6e1d8; font-family: Georgia, 'Times New Roman', serif; font-style: normal; font-weight: 700; letter-spacing: .16em; text-shadow: 0 0 12px rgba(0,0,0,.95), 0 2px 0 #000; }
+body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.75), 0 2px 0 #000; }
 #toast { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.88); padding: 10px 16px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; max-width: 90vw; }
 #toast.on { opacity: 1; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="grain"></div><div id="shade"></div>
+<div id="intro"><h1>SÍDLISKO</h1><p id="introS"></p></div>
+<div id="sub" class="hidden"></div>
 
 <div id="touch" class="hidden">
   <div id="stick"><div id="knob"></div></div>
@@ -228,6 +253,8 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
           <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
           <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
           <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
+          <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
+          <span>Dabing</span><input type="checkbox" data-cfg="voice">
           <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
         </div>
       </details>
@@ -236,9 +263,19 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
       <button id="bHost" class="big hot">VYTVORIŤ HRU PRE ŠVAGRA</button>
       <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
       <button id="bSolo" class="big">TRÉNING S BOTMI</button>
+      <button id="bStory" class="big">📖 PRÍBEH</button>
       <button id="bDaily" class="big"></button>
       <p class="help" id="helpText"></p>
     </div>
+  </div>
+</div>
+
+<div id="story" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="storyT"></h2>
+    <div id="storyList"></div>
+    <div class="row"><button id="bStorySolo" class="big hot">HRAŤ SÁM</button><button id="bStoryDuo" class="big">SO ŠVAGROM</button></div>
+    <button id="bStoryBack" class="big">Späť</button>
   </div>
 </div>
 
@@ -260,6 +297,8 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
     <div class="set">
       <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
       <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
+      <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
+      <span>Dabing</span><input type="checkbox" data-cfg="voice">
       <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
       <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
     </div>
