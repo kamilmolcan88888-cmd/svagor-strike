@@ -1,9 +1,9 @@
-// Švagor Strike — hra (Three.js + PeerJS). Mapy, kolízie a cesty botov sú v logic.js.
+// Call of Švagor — hra (Three.js + PeerJS). Mapy, kolízie a cesty botov sú v logic.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createMusic } from './hudba.js';
 import { CAMPAIGN, LINES, SPEAKERS, CHAPTERS } from './pribeh.js';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg } from './logic.js';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -44,8 +44,13 @@ const VT = {
   heli: { n: 'Vrtuľník', hp: 700, arm: 0.35, h: 2.4, step: 0.6, cam: [12, 3.2], seat: 1.4, w: 'minigun', alt: 'rocket' },
   jet: { n: 'Stíhačka', hp: 500, arm: 0.35, h: 2.2, step: 0.6, cam: [18, 4.5], seat: 1.4, w: 'jetgun', alt: 'missile' },
   mg: { n: 'Ťažký guľomet', hp: 900, arm: 0.3, h: 1.5, step: 0, cam: [3.6, 2.1], seat: 0.1, w: 'hmg' },
+  plane: { n: 'Lietadlo', hp: 450, arm: 0.4, h: 2.2, step: 0.6, cam: [16, 4.2], seat: 1.4, w: 'planegun', alt: 'rocket' },
+  bomber: { n: 'Bombardér', hp: 1200, arm: 0.3, h: 3.2, step: 0.6, cam: [30, 8], seat: 2.2, w: 'bomb' },
 };
-const VDIM = { car: [0.95, 1.6, 2.1], tank: [1.7, 2.4, 3.1], heli: [1.2, 2.5, 3.6], jet: [3.2, 2.2, 5.6], mg: [0.6, 1.5, 0.9] }; // pol-šírka, výška, pol-dĺžka (zásahy)
+const VDIM = { car: [0.95, 1.6, 2.1], tank: [1.7, 2.4, 3.1], heli: [1.2, 2.5, 3.6], jet: [3.2, 2.2, 5.6], mg: [0.6, 1.5, 0.9], plane: [4, 2.2, 4.4], bomber: [7, 3.4, 8.5] }; // pol-šírka, výška, pol-dĺžka (zásahy)
+const WING = new Set(['jet', 'plane', 'bomber']), AIR = new Set(['heli', 'jet', 'plane', 'bomber']); // lietadlá s krídlami; všetko, čo lieta
+const FLY = { jet: [78, 1.25, 24, 16], plane: [58, 1.6, 18, 13], bomber: [50, 0.75, 22, 8] }; // max rýchlosť, obratnosť, pod touto rýchlosťou padá, zrýchlenie
+const AIRR = { heli: 5.5, jet: 5, plane: 5.5, bomber: 11 }; // polomer na zrážku vo vzduchu (krídla, rotor)
 // proj = [rýchlosť, gravitácia, polomer výbuchu, poškodenie, veľkosť]
 const VW = {
   cannon: { n: 'Kanón', s: '💥 TANK', rate: 2.2, proj: [95, 4, 5.5, 160, 0.3], snd: 'cannon' },
@@ -57,19 +62,22 @@ const VW = {
   rpg: { n: 'Raketomet', s: '🚀', proj: [70, 1.5, 6, 170, 0.2], snd: 'rocket' },
   hmg: { n: 'Guľomet', s: 'HMG', rate: 0.09, dmg: 38, spread: 0.01, snd: 'ar' },
   spit: { n: 'Kyselina', s: '🤮', proj: [22, 6, 2.6, 20, 0.16], snd: 'knife', acid: true },
+  planegun: { n: 'Guľomety', s: '🛩', rate: 0.075, dmg: 15, spread: 0.018, snd: 'ar' },
+  bomb: { n: 'Bomby', s: '💣 BOMBA', rate: 0.45, proj: [0, 9.8, 10, 240, 0.5], snd: 'knife', drop: true, life: 14 }, // padá s rýchlosťou lietadla
 };
-const ZK = [ // druhy zombíkov: meno, životy, rýchlosť, úder, mierka, farba
+const ZK = [ // druhy zombíkov: meno, životy, rýchlosť, úder, mierka, farba; 4 = titan (boss vysoký ako 4 poschodia)
   ['Zombík', 100, 2.4, 14, 1, 0x6f8a5a], ['Bežec', 70, 5.4, 10, 0.92, 0x8a7a4a], ['Obor', 550, 1.9, 38, 1.4, 0x4a5a48],
-  ['Pľuvač', 80, 2.6, 10, 1, 0x86b03a], ['BOSS', 2600, 2.7, 60, 2, 0x7a2424],
+  ['Pľuvač', 80, 2.6, 10, 1, 0x86b03a], ['Titan', 9000, 1.8, 70, 6.5, 0x6a1c1c],
+  ['Výbušák', 120, 2.1, 0, 1.15, 0xb3a33a], ['Pancierník', 320, 2.2, 22, 1.08, 0x3d4650], ['Plazivec', 60, 3.6, 12, 0.95, 0x7a6a5a],
 ];
-const ZCASH = [10, 15, 50, 20, 300]; // odmena za druh zombíka
+const ZCASH = [10, 15, 50, 20, 1000, 25, 40, 15]; // odmena za druh zombíka
 const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   nade: ['Granáty a rakety', '💣', 60, 'doplní 2 + 2'], medkit: ['Lekárnička', '🩹', 80, 'do batohu'], morf: ['Morffilum', '💉', 60, 'do batohu'],
   barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'],
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
 };
-const ZN = 20, WAVES = 10;
-const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], boom: ['Výbuch', '💥'] };
+const ZN = 30, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
+const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
 const wShort = (k) => W[k]?.s || VW[k]?.s || WN[k]?.[1] || '💥';
 const DIFF = [{ err: 0.055, react: 0.8 }, { err: 0.032, react: 0.5 }, { err: 0.018, react: 0.3 }];
@@ -79,7 +87,7 @@ const CAR_COL = [0xc0392b, 0x2e86de, 0xecf0f1, 0xf1c40f, 0x27ae60, 0x34495e];
 const MATCH_TIME = 360;
 const PREFIX = 'svagorstrike-v1-';
 
-const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'ffa', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'mesto', weather: 'day', btn: 1, music: 0.6, voice: true }, JSON.parse(localStorage.getItem('svagor_cfg') || '{}'));
+const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'zombie', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'komenskeho', weather: 'day', btn: 1, music: 0.6, voice: true, ff: true }, JSON.parse(localStorage.getItem('svagor_cfg') || '{}')); // nový hráč začína hordou na sídlisku
 if (!MAPS[cfg.map] || MAPS[cfg.map].hidden) cfg.map = 'mesto';
 if (!WKEYS.includes(cfg.weapon)) cfg.weapon = 'ak47';
 const saveCfg = () => localStorage.setItem('svagor_cfg', JSON.stringify(cfg));
@@ -296,9 +304,15 @@ const KIND = {
   building: ['windows', 0xffffff, 3], rock: ['concrete', 0xb59a74, 5], hedge: ['leaves', 0x4f8a3a, 2], leaves: ['leaves', 0x3f7a30, 3], trunk: ['crate', 0x7a5a3a, 1],
   crane: ['metal', 0xe0b020, 2], concrete: ['concrete', 0xb8b4aa, 3], hangar: ['metal', 0x9aa0a6, 3],
   grass: ['sand', 0x86a85a, 8], hesco: ['wall', 0xb7a47c, 2], sandbag: ['sand', 0xb09a70, 1.5],
+  water: ['water', 0xffffff, 24],
   house: ['plaster', 0xffffff, 3], houseup: ['windows', 0xffffff, 3], // dom-úkryt: omietka s ozajstnými otvormi, horné poschodie s namaľovanými oknami
 };
-const FLAT = new Set(['floor', 'asphalt', 'sand', 'runway', 'sidewalk', 'grass']);
+const FLAT = new Set(['floor', 'asphalt', 'sand', 'runway', 'sidewalk', 'grass', 'water']);
+TEX.water = canvasTex(128, (g, s) => { // more: tyrkysová s vlnkami
+  g.fillStyle = '#2b8db3'; g.fillRect(0, 0, s, s); grain(g, s, 900, 0.04);
+  g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2;
+  for (let y = 10; y < s; y += 21) { g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(32, y - 5, 64, y + 5, s, y); g.stroke(); }
+});
 TEX.panel = canvasTex(128, (g, s) => { // panelák: jedno poschodie 3 m, okná a balkón
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s); grain(g, s, 1200, 0.05);
   g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s);
@@ -435,7 +449,7 @@ function boxGeo(sx, sy, sz, sc) {
   return g;
 }
 
-let MAP = null, BOXES = [], GRID = null, DYN = [], RAY = [], mapGroup = null, MINI = []; // RAY = mapa + barikády (lúče striel)
+let MAP = null, BOXES = [], GRID = null, DYN = [], RAY = [], mapGroup = null, MINI = [], WIDE = null; // RAY = mapa + barikády (lúče striel)
 const mapData = {};
 async function loadMap(id) {
   if (MAP?.id === id) return;
@@ -448,9 +462,17 @@ async function loadMap(id) {
   touched.length = 0;
   MAP = buildMap(id, data);
   BOXES = DYN = RAY = MAP.boxes;
-  GRID = buildGrid(BOXES, MAP.half);
+  GRID = waterGrid(buildGrid(BOXES, MAP.half), MAP.id);
+  { const O = openSpots(GRID, MAP.playerSpawns?.[0] || MAP.spawns[0]); MAP.open = O.spots; WIDE = { g: O.D.map((d) => (d < 2 ? 1 : 0)), n: GRID.n, half: GRID.half }; } // priestranstvá pre titana a hordu; WIDE = mriežka len so širokými ulicami
+  clearDecals();
   mapGroup = new THREE.Group();
   if (MAP.render) renderOsm(MAP.render, mapGroup);
+  for (const [cx, cz, rx, rz] of ISLANDS[MAP.id] || []) { // ostrov: piesočná pláž a tráva navrchu (len vzhľad; zem je pod hladinou mora)
+    for (const [k, y, col] of [[1, 0.04, 0xe8d6a8], [0.86, 0.08, 0x7aa35a]]) { // výšky od seba, aby v diaľke neblikali (dráha je ešte vyššie)
+      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: TEX.sand, color: col }));
+      m.scale.set(rx * k, 1, rz * k); m.position.set(cx, y, cz); m.receiveShadow = true; mapGroup.add(m);
+    }
+  }
   const groups = new Map(); // boxy s rovnakým materiálom zlúčené do jednej siete = málo draw callov aj na veľkej mape
   for (const b of BOXES) {
     if (b.hide) continue; // kolízia budov z OSM, vykresľuje ich renderOsm
@@ -485,7 +507,7 @@ function groupGeo(gr) {
 let gridDirty = false;
 function refreshGroups() {
   for (const gr of mapGroups) if (gr.dirty) { gr.dirty = false; gridDirty = true; gr.mesh.geometry.dispose(); gr.mesh.geometry = groupGeo(gr); }
-  if (gridDirty) { gridDirty = false; GRID = buildGrid(BOXES, MAP.half); } // boti a zombíci hneď vedia, že kryt zmizol
+  if (gridDirty) { gridDirty = false; GRID = waterGrid(buildGrid(BOXES, MAP.half), MAP.id); } // boti a zombíci hneď vedia, že kryt zmizol
 }
 const canBreak = (b) => !!b && !!DESTR[b.k] && !b.hide && !b.fix && !b.o;
 function breakBox(b, net = true) {
@@ -612,6 +634,14 @@ function decorate(group) {
     dash(0, -62, 0, -9, YEL); dash(0, 9, 0, 58, YEL); dash(-76, 0, -9, 0, YEL); dash(9, 0, 76, 0, YEL);
     mark(YEL, 176, 0.3, 0, 60.5);
     for (let z = -52.5; z < 56; z += 18) { lamp(-8.2, z, 1, 0); lamp(8.2, z + 9, -1, 0); }
+  } else if (MAP.id === 'karibik') {
+    for (const s of [-1, 1]) { // letiská: stredová čiara dráhy, prahy a modré svetlá na okrajoch (len farba, bez kolízie)
+      for (let x = -190; x < 170; x += 28) mark(WHITE, 0.8, 14, (x + 7) * s, -316 * s, Math.PI / 2, 0.18);
+      for (let k = -4; k <= 4; k++) for (const x of [-196, 176]) mark(WHITE, 0.8, 7, x * s, (-316 + k * 2.6) * s, Math.PI / 2, 0.18);
+      for (let x = -200; x <= 180; x += 20) for (const z of [-330.3, -301.7]) box(0x7fd0ff, 0.25, 0.2, 0.25, x * s, 0.2, z * s);
+      mark(0x6a6e73, 12, 58, 0, -60 * s, 0, 0.1); for (let z = 35; z <= 85; z += 6) mark(WHITE, 0.25, 3, 0, -z * s, 0, 0.13); // hrádza na stredný ostrovček
+      for (let z = -86; z <= -34; z += 4) for (const x of [-6.2, 6.2]) box(0x8a8f96, 0.15, 0.9, 0.15, x, 0.45, z * s); // zábradlie
+    }
   } else if (MAP.id === 'zakladna') {
     for (const s of [-1, 1]) { // pristávacia dráha: stredová čiara, prahy a svetlá na okraji
       dash(-78 * s, -104 * s, 58 * s, -104 * s, WHITE, 12, 6, 0.5);
@@ -827,10 +857,11 @@ function removeEnt(id) {
   ents.delete(id);
 }
 function clearEnts() { for (const id of [...ents.keys()]) removeEnt(id); me = null; }
-const desc = (e) => ({ id: e.id, name: e.name, team: e.team, color: e.color, isBot: !!e.isBot, isZombie: !!e.isZombie, kills: e.kills, deaths: e.deaths, weapon: e.weapon });
+const desc = (e) => ({ id: e.id, name: e.name, team: e.team, color: e.color, isBot: !!e.isBot, isZombie: !!e.isZombie, npc: !!e.npc, kills: e.kills, deaths: e.deaths, weapon: e.weapon });
 
 function spawn(e) {
-  const list = match.mode === 'zombie' ? MAP.playerSpawns : MAP.spawns; // proti horde sa oživuješ v základni
+  const half = MAP.spawns.filter((s) => (e.team === 'A' ? s[1] < 0 : s[1] >= 0)); // tímy bez vlastných spawnov: každý tím na svojej polovici mapy
+  const list = match.mode === 'zombie' ? MAP.playerSpawns : match.mode === 'tdm' ? MAP.teamSpawns?.[e.team] || (half.length ? half : MAP.spawns) : MAP.spawns; // proti horde sa oživuješ v základni
   let best = list[0], bd = -1;
   for (const s of list) {
     let d = 1e9;
@@ -841,6 +872,8 @@ function spawn(e) {
   Object.assign(e, { x: best[0] + rnd(-1, 1), y: 0.05, z: best[1] + rnd(-1, 1), vy: 0, hp: 100, alive: true, spawnProt: now + 1.5, pitch: 0, reloadEnd: 0, inVeh: null, crouch: false,
     ammo: W[e.weapon].mag, primary: e.weapon, slot: 0, ammoBy: {}, nades: 2, rockets: 2, kx: 0, kz: 0, nextShot: 0, lastHurt: -99, path: null, vis: false, target: null, goal: null, burst: 0 });
   e.yaw = Math.atan2(e.x, e.z); // tvárou do stredu mapy
+  const av = e.isBot && airFor(e);
+  if (av) { e.x = av.x; e.y = av.y; e.z = av.z; e.airOk = null; tryEnter(av, e.id); } // pilot sa oživí v kabíne
 }
 
 // ---------- vozidlá ----------
@@ -918,6 +951,23 @@ function vehModel(type, col) {
     box(b, col, 0.36, 0.6, 0.04, -0.27, 0.1, -0.5); box(b, col, 0.36, 0.6, 0.04, 0.27, 0.1, -0.5); box(b, col, 0.9, 0.22, 0.04, 0, 0.29, -0.5); // štít s priezorom
     box(b, 0x4a5236, 0.22, 0.2, 0.3, -0.2, -0.05, 0); box(b, DARK, 0.3, 0.04, 0.04, 0, -0.02, 0.3);
     V.turret = t; V.barrel = b;
+  } else if (type === 'plane' || type === 'bomber') { // vrtuľové lietadlo a veľký štvormotorový bombardér
+    const B = type === 'bomber', s = B ? 2 : 1, prop = (x, y, z) => { const p = sub(x, y, z); box(p, DARK, 0.18 * s, 2.6 * s, 0.08, 0, 0, 0); box(p, DARK, 2.6 * s, 0.18 * s, 0.08, 0, 0, 0); (V.props ||= []).push(p); };
+    box(g, col, 1.1 * s, 1.1 * s, 7.6 * s, 0, 1.3 * s, 0.3 * s); cyl(g, col, 0.55 * s, 1.6 * s, 'z', 0, 1.3 * s, -4.2 * s, 0.35 * s); // trup a nos
+    put(g, GLASS, taper(new THREE.BoxGeometry(0.8 * s, 0.6 * s, 1.8 * s), 0.6, 0.8), 0, 1.95 * s, (B ? -3 : -0.8) * s); // kabína
+    box(g, col, (B ? 13 : 11.5) * s, 0.16 * s, 1.9 * s, 0, 1.2 * s, -0.6 * s); // krídla
+    box(g, col, 4 * s, 0.12 * s, 1.1 * s, 0, 1.45 * s, 3.9 * s); box(g, col, 0.12 * s, 1.7 * s, 1.3 * s, 0, 2.2 * s, 4 * s); // chvost
+    if (B) {
+      for (const x of [-3.2, -6.4, 3.2, 6.4]) { cyl(g, dk, 0.55, 2.4, 'z', x, 2.3, -1.6); prop(x, 2.3, -2.95); } // 4 motory na krídlach
+      box(g, DARK, 1.2, 0.2, 5, 0, 0.55, 0.4); box(g, GLASS, 1.4, 1.2, 1.1, 0, 2.6, -8.9); // šachta na bomby, presklený nos
+      V.gear = sub(0, 1.7, 0); // podvozok sa vo vzduchu zatiahne do trupu (animVehicles)
+      for (const sd of [-1, 1]) { box(V.gear, dk, 0.2, 1.2, 0.3, sd * 1.2, -0.6, -1); cyl(V.gear, DARK, 0.42, 0.5, 'x', sd * 1.2, -1.2, -1); }
+    } else {
+      prop(0, 1.3, -5.05); // vrtuľa
+      V.gear = sub(0, 0.9, 0);
+      for (const sd of [-1, 1]) { box(V.gear, dk, 0.08, 0.7, 0.08, sd * 0.9, -0.35, -1); cyl(V.gear, DARK, 0.22, 0.16, 'x', sd * 0.9, -0.68, -1); }
+      for (const sd of [-1, 1]) cyl(g, 0xdcdcdc, 0.08, 1.2, 'z', sd * 2.6, 1.0, -0.9, 0.02); // rakety pod krídlami
+    }
   } else { // stíhačka
     box(g, col, 1.2, 1.1, 8, 0, 1.3, 0.6); cyl(g, col, 0.62, 3.6, 'z', 0, 1.3, -5.2, 0.08);
     put(g, GLASS, taper(new THREE.BoxGeometry(0.76, 0.55, 2.4), 0.55, 0.7), 0, 2.05, -2.5);
@@ -927,6 +977,8 @@ function vehModel(type, col) {
       cyl(g, 0xdcdcdc, 0.09, 1.7, 'z', s * 3, 0.98, 1.9, 0.02); cyl(g, 0xdcdcdc, 0.09, 1.7, 'z', s * 4.4, 0.98, 2.6, 0.02); // rakety
     }
     cyl(g, DARK, 0.45, 0.8, 'z', 0, 1.3, 4.9);
+    V.gear = sub(0, 0.75, 0);
+    for (const [x, z] of [[0, -3.4], [-1.1, 1.2], [1.1, 1.2]]) { box(V.gear, METAL, 0.1, 0.55, 0.1, x, -0.28, z); cyl(V.gear, DARK, 0.2, 0.15, 'x', x, -0.55, z); }
     V.glow = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.3), new THREE.MeshBasicMaterial({ color: 0xff8a3a }));
     V.glow.position.set(0, 1.3, 5.45); g.add(V.glow);
   }
@@ -937,12 +989,13 @@ function resetVeh(v) {
   const d = v.home;
   // trochu nad zemou a nechať dopadnúť (chodník, pista) – zapustené do boxu by ho pri vzlete stlačilo pod mapu
   Object.assign(v, { x: d.x, y: (d.y || 0) + 0.3, z: d.z, vx: 0, vy: 0, vz: 0, yaw: d.yaw, pitch: 0, roll: 0, tur: d.yaw, tup: 0, speed: 0, slip: 0, blood: 0, hp: VT[v.type].hp, alive: true, driver: null,
-    next: 0, next2: 0, onGround: false, respawnAt: 0, rot: 0, fresh: true, lastHit: null, lastHitT: -99, nx: d.x, ny: 0, nz: d.z, nyaw: d.yaw, npitch: 0, nroll: 0, ntur: d.yaw, ntup: 0 });
+    next: 0, next2: 0, onGround: false, respawnAt: 0, rot: 0, fresh: true, lastHit: null, lastHitT: -99, nx: d.x, ny: 0, nz: d.z, nyaw: d.yaw, npitch: 0, nroll: 0, ntur: d.yaw, ntup: 0,
+    falling: false, fall: null, killer: null, flares: 6, flareT: 0, airT: 0, wet: 0 });
 }
 function makeVehicles() {
   clearVehicles();
   MAP.vehicles.forEach((d, i) => {
-    const col = d.type === 'car' ? CAR_COL[i % CAR_COL.length] : d.type === 'jet' ? 0x8a9099 : MAP.id === 'zakladna' ? 0xb59a6a : 0x5a6b3c;
+    const col = d.type === 'car' ? CAR_COL[i % CAR_COL.length] : d.type === 'jet' ? 0x8a9099 : d.type === 'plane' ? 0x7d8f5a : d.type === 'bomber' ? 0x667080 : MAP.id === 'zakladna' ? 0xb59a6a : 0x5a6b3c;
     const v = { id: 'v' + i, type: d.type, home: d, r: VEH_R[d.type], h: VT[d.type].h, step: VT[d.type].step, view: vehModel(d.type, col) };
     resetVeh(v);
     scene.add(v.view.g);
@@ -954,10 +1007,11 @@ function vehBox(v) {
   const [w, h, l] = VDIM[v.type], c = Math.abs(Math.cos(v.yaw)), s = Math.abs(Math.sin(v.yaw)), hx = c * w + s * l, hz = s * w + c * l;
   return { min: [v.x - hx, v.y, v.z - hz], max: [v.x + hx, v.y + h, v.z + hz] };
 }
-// zničené vozidlo na zemi ostáva ako zhorený vrak (kryt), kým sa neobnoví; zostrelené vo vzduchu zmizne
-const isWreck = (v) => !v.alive && ((v.type !== 'heli' && v.type !== 'jet') || v.y < 1.5);
+// zničené vozidlo ostáva ako zhorený vrak (kryt), kým sa neobnoví; zostrelené lietadlo najprv horiace padá (falling), vrakom je až po dopade
+const isWreck = (v) => !v.alive && !v.falling;
 const wreckMat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x33302c });
-const colFor = (v) => withExtra(BOXES, [...vehicles.values()].filter((o) => o !== v && (o.alive || isWreck(o)) && Math.abs(o.x - v.x) < 25 && Math.abs(o.z - v.z) < 25 && Math.abs(o.y - v.y) < 6).map(vehBox));
+// prekážky pre vozidlo: mapa, vozidlá a vraky okolo; lietadlá vo vzduchu nie (tie rieši airCollide)
+const colFor = (v) => withExtra(BOXES, [...vehicles.values()].filter((o) => o !== v && (o.alive || isWreck(o)) && !(AIR.has(o.type) && o.y > 3 && o.alive) && Math.abs(o.x - v.x) < 25 && Math.abs(o.z - v.z) < 25 && Math.abs(o.y - v.y) < 6).map(vehBox));
 
 // nastupovanie riadi hostiteľ, aby si do jedného auta nesadli dvaja naraz
 function setDriver(v, id) { onDriver(v, id); send({ t: 'veh', v: v.id, d: id }); }
@@ -976,8 +1030,8 @@ function nearVehicle() {
   let best = null, bd = 1e9;
   for (const v of vehicles.values()) {
     if (!v.alive || v.driver) continue;
-    const d = Math.hypot(v.x - me.x, v.z - me.z);
-    if (d < v.r + 2.5 && Math.abs(v.y - me.y) < 3 && d < bd) { bd = d; best = v; }
+    const b = vehBox(v), d = Math.hypot(Math.max(b.min[0] - me.x, 0, me.x - b.max[0]), Math.max(b.min[2] - me.z, 0, me.z - b.max[2])); // od okraja (bombardér má krídla 26 m)
+    if (d < 2.5 && Math.abs(v.y - me.y) < 3 && d < bd) { bd = d; best = v; }
   }
   return best;
 }
@@ -1028,22 +1082,37 @@ function destroyVeh(v, by, w) {
   const d = v.driver && ents.get(v.driver);
   const k = by && by !== v.driver ? by : v.lastHit && now - v.lastHitT < 10 ? v.lastHit : by; // havária po zásahu = zabitie pre strelca
   doBoom(v.x, v.y + 1, v.z, 7, 120, k, w, true);
+  if (AIR.has(v.type) && v.y > 3) burst([v.x, v.y + 1, v.z], 0x2e2e2e, 14, 13, 0.4, 2.6, 9); // úlomky trupu
   if (d && owns(d)) { d.inVeh = null; if (d === me) setControls(); applyHit(d, 999, k, false, w); }
-  if (role === 'guest') send({ t: 'vd', v: v.id }); else vehDead(v);
+  if (role === 'guest') send({ t: 'vd', v: v.id, by: k }); else vehDead(v, k);
 }
-function vehDead(v) { v.alive = false; v.respawnAt = now + 25; if (v.driver) setDriver(v, null); }
+// lietadlo zničené vo vzduchu padá horiace k zemi (fallVeh) a vybuchne až pri dopade; vozidlo v mori sa potopí
+function vehDead(v, by) {
+  v.alive = false; v.respawnAt = now + 25;
+  if (AIR.has(v.type) && v.y > 3) {
+    const d = dirOf(v.yaw, v.pitch), sp = WING.has(v.type) ? v.speed : 0, loc = simV(v); // let hosťa pozná hostiteľ len z rýchlosti a smeru
+    v.fall = [d[0] * sp + (loc ? v.vx : 0), d[1] * sp + (loc ? v.vy : 0), d[2] * sp + (loc ? v.vz : 0)].map((c) => c || 0);
+    v.falling = true; v.killer = by; v.spin = rnd(1.2, 2.6) * (Math.random() < 0.5 ? -1 : 1);
+  } else if (v.y < 3 && !onLand(MAP.id, v.x, v.z)) v.y = -20;
+  if (v.driver) setDriver(v, null);
+}
 
 // --- jazda ---
 let aimPt = [0, 0, -100], vehOnTarget = false;
 function driveVeh(v, dt, idle) {
   const f = idle ? 0 : input.fwd, s = idle ? 0 : input.str;
-  if (idle && v.onGround && Math.abs(v.speed) < 0.05 && Math.abs(v.vx) + Math.abs(v.vz) < 0.05 && v.type !== 'jet') return; // stojí, netreba počítať
+  if (idle && v.onGround && Math.abs(v.speed) < 0.05 && Math.abs(v.vx) + Math.abs(v.vz) < 0.05 && !WING.has(v.type)) return; // stojí, netreba počítať
   if (v.type === 'mg') { v.vy = Math.max(v.vy - 22 * dt, -40); moveBody(v, 0, v.vy * dt, 0, BOXES); if (!idle) aimTurret(v, dt, 5, -0.6, 0.6, 1.2); }
   else if (v.type === 'car' || v.type === 'tank') groundVeh(v, dt, f, s, idle);
   else if (v.type === 'heli') heliVeh(v, dt, f, s, idle);
   else jetVeh(v, dt, f, idle);
   if (v.alive && v.y < -8) destroyVeh(v, v.lastDriver, 'crash');
   if (idle || !v.alive) return;
+  if (AIR.has(v.type)) {
+    airCollide(v);
+    if (!v.alive) return;
+    if (WING.has(v.type) ? input.up : incoming(v, 180)) dropFlares(v); // stíhačka: tlačidlo SVETLICE, vrtuľník ich hodí sám
+  }
   const T = VT[v.type];
   if (input.fire) vehFire(v, T.w);
   if (input.alt && T.alt) vehFire(v, T.alt);
@@ -1106,17 +1175,17 @@ function clampAir(v, L) {
   if (Math.abs(v.x) > L) { v.x = Math.sign(v.x) * L; v.vx = 0; }
   if (Math.abs(v.z) > L) { v.z = Math.sign(v.z) * L; v.vz = 0; }
 }
-function heliVeh(v, dt, f, s, idle) {
+// up = stúpanie -1…1, wy = kam sa natočiť (hráč: kamera, bot: cieľ)
+function heliVeh(v, dt, f, s, idle, up = (input.up ? 1 : 0) - (input.down ? 1 : 0), wy = me?.yaw) {
   if (idle) {
     v.vx *= 1 - dt; v.vz *= 1 - dt;
     v.vy = v.onGround ? 0 : Math.max(v.vy - 9 * dt, -16); // bez pilota padá a rozbije sa
   } else {
-    const up = (input.up ? 1 : 0) - (input.down ? 1 : 0);
-    v.yaw += angDiff(v.yaw, me.yaw) * Math.min(1, dt * 2.5);
+    v.yaw += angDiff(v.yaw, wy) * Math.min(1, dt * 2.5);
     const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), k = Math.min(1, dt * 1.4);
     v.vx = lerp(v.vx, (-sy * f + cy * s) * 24, k);
     v.vz = lerp(v.vz, (-cy * f - sy * s) * 24, k);
-    v.vy = lerp(v.vy, up > 0 ? 10 : up * 7, Math.min(1, dt * 3));
+    v.vy = lerp(v.vy, up > 0 ? 10 * up : up * 7, Math.min(1, dt * 3));
     if (v.y > 90 && v.vy > 0) v.vy = 0;
   }
   const fall = -v.vy, hsp = Math.hypot(v.vx, v.vz);
@@ -1128,29 +1197,244 @@ function heliVeh(v, dt, f, s, idle) {
   v.pitch = lerp(v.pitch, -fw * 0.012, Math.min(1, dt * 4));
   v.roll = lerp(v.roll, -sd * 0.02, Math.min(1, dt * 4));
 }
-function jetVeh(v, dt, thr, idle) {
-  v.speed = idle ? v.speed * (1 - 0.4 * dt) : clamp(v.speed + thr * 16 * dt, 0, 78);
-  let wy = idle ? v.yaw : me.yaw;
-  const wp = idle ? -0.3 : me.pitch, L = MAP.half - 15;
+function jetVeh(v, dt, thr, idle, wy0 = me?.yaw, wp0 = me?.pitch) { // stíhačka, lietadlo aj bombardér; líšia sa rýchlosťou a obratnosťou (FLY); wy0/wp0 = kam letieť
+  const [MX, RT, ST, AC] = FLY[v.type] || FLY.jet;
+  v.speed = idle ? v.speed * (1 - 0.4 * dt) : clamp(v.speed + thr * AC * dt, 0, MX);
+  let wy = idle ? v.yaw : wy0;
+  const wp = idle ? -0.3 : wp0, L = MAP.half - 15;
   if (Math.abs(v.x) > L || Math.abs(v.z) > L) { const back = Math.atan2(v.x, v.z); if (Math.abs(angDiff(v.yaw, back)) > 0.6) wy = back; } // otoč späť nad mapu
-  const air = !v.onGround, rate = 1.25 * clamp(v.speed / 30, 0, 1);
+  const air = !v.onGround, rate = RT * clamp(v.speed / 30, 0, 1);
   const dyaw = clamp(angDiff(v.yaw, wy), -rate * dt, rate * dt);
   v.yaw += dyaw;
   v.pitch = clamp(v.pitch + clamp(wp - v.pitch, -rate * dt, rate * dt), -1.2, 1.2);
-  if (!air) v.pitch = v.speed < 24 ? 0 : Math.max(v.pitch, 0); // vzlet až pri rýchlosti
-  else if (v.speed < 24) { v.pitch -= 0.7 * dt; v.speed += Math.max(0, -Math.sin(v.pitch)) * 9 * dt; } // pomalá = padá nosom dole
+  if (!air) v.pitch = v.speed < ST ? 0 : Math.max(v.pitch, 0); // vzlet až pri rýchlosti
+  else if (v.speed < ST) { v.pitch -= 0.7 * dt; v.speed += Math.max(0, -Math.sin(v.pitch)) * 9 * dt; } // pomalá = padá nosom dole
   v.roll = lerp(v.roll, clamp((-dyaw / Math.max(dt, 1e-3)) * 0.6, -1.1, 1.1), Math.min(1, dt * 4));
-  const d = dirOf(v.yaw, v.pitch), sink = v.speed < 24 ? 9 : 0, vyNow = d[1] * v.speed - sink;
-  const blocked = moveBody(v, d[0] * v.speed * dt, vyNow * dt, d[2] * v.speed * dt, BOXES);
+  const d = dirOf(v.yaw, v.pitch), sink = v.speed < ST ? 9 : 0, vyNow = d[1] * v.speed - sink;
+  const blocked = moveBody(v, d[0] * v.speed * dt, vyNow * dt, d[2] * v.speed * dt, colFor(v)); // aj zaparkované vozidlá a vraky na dráhe
   if (v.y > 160) v.y = 160;
   clampAir(v, MAP.half + 90);
-  if ((blocked && v.speed > 12) || (air && v.onGround && vyNow < -8 && v.speed > 10)) destroyVeh(v, v.lastDriver, 'crash'); // tvrdý dopad alebo náraz
+  v.airT = air ? (v.airT || 0) + dt : 0; // tvrdé pristátie len po skutočnom lete, nie po drgnutí pri rolovaní
+  if ((blocked && v.speed > 12) || (air && v.airT > 0.5 && v.onGround && vyNow < -8 && v.speed > 10)) destroyVeh(v, v.lastDriver, 'crash'); // tvrdý dopad alebo náraz
+}
+
+// ---------- vzdušný boj: zrážky, pád zostrelených, svetlice, navádzané rakety, dym a stopy ----------
+// častice: dym, biele stopy (kondenzácia, rakety) a plamene; každá skupina = 1 vykreslenie, farba každej častice je v S.c
+const airSmoke = ptsPool(900, 4, new THREE.PointsMaterial({ map: glowTex, size: 3.4, vertexColors: true, transparent: true, depthWrite: false }));
+const airVapor = ptsPool(1600, 4, new THREE.PointsMaterial({ map: glowTex, size: 1.1, vertexColors: true, transparent: true, depthWrite: false }));
+const airFire = ptsPool(500, 3, new THREE.PointsMaterial({ map: glowTex, size: 2.2, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+for (const S of [airSmoke, airVapor, airFire]) { S.p.visible = true; S.c = new Float32Array(S.n * 4); }
+function puff(S, x, y, z, vx, vy, vz, life, r, g, b, a = 1) { S.c.set([r, g, b, a], (S.k % S.n) * 4); emit(S, x, y, z, vx, vy, vz, life); }
+const rate = (perSec, dt) => { const x = perSec * dt; return Math.floor(x) + (Math.random() < x % 1 ? 1 : 0); }; // koľko častíc na tento snímok
+function tickAirFx(dt) {
+  const c = (S, i) => S.c.subarray(i * 4, i * 4 + 4);
+  stepPts(airSmoke, dt, (i, k) => { const q = c(airSmoke, i); airSmoke.col.setXYZW(i, q[0], q[1], q[2], q[3] * Math.min(1, k * 1.6, (1 - k) * 8)); });
+  stepPts(airVapor, dt, (i, k) => { const q = c(airVapor, i); airVapor.col.setXYZW(i, q[0], q[1], q[2], q[3] * k); });
+  stepPts(airFire, dt, (i, k) => { const q = c(airFire, i); airFire.col.setXYZ(i, q[0] * k, q[1] * k * k, q[2] * k * k * k); }); // biela → oranžová → zhasne
+}
+const incoming = (v, r = 1e9) => projs.some((p) => p.tg === v.id && Math.hypot(p.x - v.x, p.y - v.y, p.z - v.z) < r); // sleduje ho navádzaná raketa
+// svetlice: salva horiacich svetlíc; každá raketa, ktorá lietadlo práve sleduje, sa odkloní za nimi (u oboch hráčov rovnako)
+function dropFlares(v, net = true) {
+  if (net) { if (now < (v.flareT || 0) || !(v.flares > 0)) return; v.flares--; send({ t: 'fl', v: v.id }); }
+  v.flareT = now + 4;
+  const d = dirOf(v.yaw, 0), s = [Math.cos(v.yaw), 0, -Math.sin(v.yaw)], sp = WING.has(v.type) ? v.speed * 0.45 : 0;
+  for (let i = 0; i < 10; i++) { const k = (i - 4.5) / 4.5; puff(airFire, v.x, v.y + 0.6, v.z, d[0] * sp + s[0] * k * 16, rnd(-5, 3), d[2] * sp + s[2] * k * 16, 2.4, 1, 0.95, 0.7); }
+  for (const p of projs) { // raketa do 350 m odbočí za svetlicami 18 m nabok od svojej dráhy a minie (ďalekú svetlice neoklamú, dohoria skôr)
+    if (p.tg !== v.id || Math.hypot(p.x - v.x, p.y - v.y, p.z - v.z) > 350) continue;
+    const ax = v.x - p.x, az = v.z - p.z, al = Math.hypot(ax, az) || 1;
+    p.tg = null; p.fl = { x: v.x + (az / al) * 18, y: v.y - 6, z: v.z - (ax / al) * 18, vx: d[0] * sp, vy: -4, vz: d[2] * sp, t0: now };
+  }
+  sfx('flare', distVol(v.x, v.z, 0.8, 220));
+}
+// cieľ pre navádzanú raketu: vozidlo nepriateľa s posádkou najbližšie k smeru mierenia (do 0,3 rad, 30 – 700 m)
+function lockTarget(v, sh, dir) {
+  let best = null, bd = 0.3;
+  for (const o of vehicles.values()) {
+    const dr = o !== v && o.alive && o.driver && ents.get(o.driver);
+    if (!dr || (dr.team === sh.team && !match.ff)) continue;
+    const dx = o.x - v.x, dy = o.y + 1 - v.y, dz = o.z - v.z, dl = Math.hypot(dx, dy, dz);
+    if (dl < 30 || dl > 700) continue;
+    const a = Math.acos(clamp((dx * dir[0] + dy * dir[1] + dz * dir[2]) / dl, -1, 1));
+    if (a < bd) { bd = a; best = o; }
+  }
+  return best;
+}
+// navádzaná raketa zatáča k cieľu (oklamaná k svetliciam), do 5 m vybuchne; vráti true, keď vybuchla
+function steerProj(p, dt) {
+  const T = p.tg && vehicles.get(p.tg), f = p.fl, ft = f ? now - f.t0 : 0;
+  if (p.tg && !T?.alive) { p.tg = null; return false; }
+  if (f && ft > 3) { p.fl = null; return false; } // svetlice dohoreli, raketa letí rovno
+  const tx = T ? T.x : f.x + f.vx * ft, ty = T ? T.y + VT[T.type].h * 0.5 : f.y + f.vy * ft, tz = T ? T.z : f.z + f.vz * ft;
+  const dx = tx - p.x, dy = ty - p.y, dz = tz - p.z, dl = Math.hypot(dx, dy, dz) || 1;
+  if (dl < 5) {
+    if (p.local) { if (T) hitVeh(T, p.dmg * 1.5, p.by, p.k, true); doBoom(p.x, p.y, p.z, p.r, p.dmg, p.by, p.k, true); }
+    return true;
+  }
+  const sp = Math.hypot(p.vx, p.vy, p.vz), k = Math.min(1, 3 * dt);
+  p.vx += ((dx / dl) * sp - p.vx) * k; p.vy += ((dy / dl) * sp - p.vy) * k; p.vz += ((dz / dl) * sp - p.vz) * k;
+  const nl = Math.hypot(p.vx, p.vy, p.vz) || 1;
+  p.vx *= sp / nl; p.vy *= sp / nl; p.vz *= sp / nl;
+  return false;
+}
+// zrážka vo vzduchu: rozbijú sa obe lietadlá (každé ničí ten, kto ho počíta)
+function airCollide(v) {
+  if (v.y < 2) return;
+  for (const o of vehicles.values()) {
+    if (o === v || !o.alive || !AIR.has(o.type) || o.y < 2) continue;
+    if (Math.hypot(o.x - v.x, o.y - v.y, o.z - v.z) < (AIRR[v.type] + AIRR[o.type]) * 0.7) {
+      hitVeh(o, 9999, v.driver || v.lastDriver, 'crash', true);
+      destroyVeh(v, o.driver || o.lastDriver, 'crash');
+      return;
+    }
+  }
+}
+// vozidlo v mori sa po 2 s potopí; lietadlo, ktoré dosadne na hladinu v rýchlosti, sa rozbije hneď
+function sinkCheck(v, dt) {
+  if (!v.alive || v.type === 'mg' || !v.onGround || onLand(MAP.id, v.x, v.z)) { v.wet = 0; return; }
+  if (WING.has(v.type) && v.speed > 8) destroyVeh(v, v.lastDriver, 'crash');
+  else if ((v.wet = (v.wet || 0) + dt) > 2) destroyVeh(v, v.lastDriver, 'crash');
+}
+function splash(x, z, s = 1) { // dopad do mora: stĺp vody a pena
+  burst([x, 0.2, z], 0xeaf6ff, 16, 7 * s, 0.6 * s, 1.2, 9, 1.2 * s);
+  for (let n = 0; n < 34; n++) { const a = Math.random() * 6.28; puff(airSmoke, x + Math.cos(a) * 2 * s, 0.5, z + Math.sin(a) * 2 * s, Math.cos(a) * 5 * s, rnd(3, 13) * s, Math.sin(a) * 5 * s, rnd(0.8, 1.6), 0.88, 0.94, 1, 0.85); }
+  const d = me ? Math.hypot(me.x - x, me.z - z) : 50;
+  sfx('splash', clamp(1.1 - d / 160, 0.1, 1));
+}
+// zostrelené lietadlo padá, točí sa a horí; pri dopade na zem veľký výbuch (zabíja aj pod sebou), v mori špliechanec a potopí sa
+function fallVeh(v, dt) {
+  const f = v.fall;
+  f[1] = Math.max(f[1] - 9.8 * dt, -50); f[0] *= 1 - 0.25 * dt; f[2] *= 1 - 0.25 * dt;
+  v.roll += v.spin * dt; v.pitch = Math.max(-1.1, v.pitch - 0.45 * dt);
+  if (v.type === 'heli') v.yaw += v.spin * 1.8 * dt; // bez chvostovej vrtule sa točí dookola
+  const hit = moveBody(v, f[0] * dt, f[1] * dt, f[2] * dt, BOXES);
+  clampAir(v, MAP.half + 90);
+  if (!hit && !v.onGround && v.y > -2) return;
+  v.fall = null; v.falling = false; v.pitch = rnd(-0.15, 0.15); v.roll = rnd(-0.3, 0.3);
+  const wet = v.y < 1 && !onLand(MAP.id, v.x, v.z);
+  doBoom(v.x, v.y + 1, v.z, wet ? 6 : 11, wet ? 60 : 200, v.killer, 'crash', true);
+  if (wet) v.y = -20;
+}
+// efekty lietadla: dym a oheň podľa poškodenia, biele stopy v ostrej zákrute a vo výške, víchor pod vrtuľníkom
+function airFx(v, dt) {
+  const T = VT[v.type], hk = v.alive ? v.hp / T.hp : 0, d = dirOf(v.yaw, v.pitch), back = VDIM[v.type][2] * 0.8;
+  const ex = v.x - d[0] * back, ey = v.y + T.h * 0.55 - d[1] * back, ez = v.z - d[2] * back; // za motorom
+  if (hk < 0.6) for (let n = rate((0.6 - hk) * 70 + (v.alive ? 0 : 50), dt); n > 0; n--) { const g = hk < 0.3 ? 0.1 : 0.42; puff(airSmoke, ex + rnd(-0.6, 0.6), ey, ez + rnd(-0.6, 0.6), rnd(-0.6, 0.6), rnd(0.5, 1.6), rnd(-0.6, 0.6), rnd(2.5, 4.2), g, g * 0.97, g * 0.93, 0.8); }
+  if (hk < 0.3) for (let n = rate(v.alive ? 30 : 75, dt); n > 0; n--) puff(airFire, ex + rnd(-0.7, 0.7), ey + rnd(-0.4, 0.4), ez + rnd(-0.7, 0.7), rnd(-1, 1), rnd(0, 2), rnd(-1, 1), rnd(0.25, 0.55), 1, 0.55, 0.12);
+  if (!v.alive) return;
+  if (WING.has(v.type) && v.speed > 40) {
+    const hard = Math.abs(v.roll) > 0.55, high = v.y > 100, s = [Math.cos(v.yaw), 0, -Math.sin(v.yaw)];
+    if (hard) { // kondenzácia na koncoch krídel v ostrej zákrute
+      const wx = VDIM[v.type][0] * (v.type === 'bomber' ? 1.8 : 1.4) * Math.cos(v.roll), wyk = VDIM[v.type][0] * 1.4 * Math.sin(v.roll);
+      for (let n = rate(45, dt); n > 0; n--) for (const sd of [-1, 1]) puff(airVapor, v.x + s[0] * wx * sd, v.y + T.h * 0.5 + wyk * sd, v.z + s[2] * wx * sd, 0, 0, 0, 0.8, 1, 1, 1, 0.6);
+    }
+    if (high) for (let n = rate(30, dt); n > 0; n--) for (const sd of [-1, 1]) puff(airVapor, ex + s[0] * 0.7 * sd, ey, ez + s[2] * 0.7 * sd, 0, 0, 0, 3, 1, 1, 1, 0.45); // kondenzačné stopy vo výške
+  }
+  if (v.type === 'heli' && v.driver && v.y < 14) { // víchor pod rotorom: prach, nad morom spŕška
+    const wet = !onLand(MAP.id, v.x, v.z);
+    for (let n = rate(34 * (1 - v.y / 14), dt); n > 0; n--) { const a = Math.random() * 6.28; puff(airSmoke, v.x + Math.cos(a) * 3, 0.3, v.z + Math.sin(a) * 3, Math.cos(a) * 9, rnd(0.3, 1.4), Math.sin(a) * 9, rnd(0.7, 1.3), wet ? 0.86 : 0.7, wet ? 0.92 : 0.62, wet ? 0.98 : 0.5, 0.4); }
+  }
+}
+
+// ---------- boti pilotujú (len na veľkej mape) ----------
+// časť botov sa oživí rovno v kabíne voľného lietadla alebo vrtuľníka na svojej strane (najviac 40 % botov tímu)
+function airFor(b) {
+  if (MAP.half < 300 || match.mode === 'zombie' || match.story != null || b.npc) return null;
+  const pool = [...ents.values()].filter((o) => o.isBot && !o.npc && (match.mode !== 'tdm' || o.team === b.team));
+  if (pool.filter((o) => AIR.has(vehicles.get(o.inVeh)?.type)).length >= Math.max(1, Math.round(pool.length * 0.4))) return null;
+  const free = [...vehicles.values()].filter((v) => AIR.has(v.type) && v.alive && !v.driver && v.y < 3 && (match.mode === 'tdm' ? (v.z < 0) === (b.team === 'A') : Math.hypot(v.x - b.x, v.z - b.z) < 320));
+  const wgt = { jet: 3, heli: 3, plane: 1.5, bomber: 1.2 };
+  let r = Math.random() * free.reduce((a, v) => a + wgt[v.type], 0);
+  return free.find((v) => (r -= wgt[v.type]) < 0) || free[0] || null;
+}
+// cieľ pilota: lietadlá vo vzduchu (stíhačka ich preferuje), vozidlá s posádkou a vojaci; bombardér len ciele na zemi
+function airTarget(b, v) {
+  let best = null, bd = 1e9;
+  const bomber = v.type === 'bomber';
+  for (const o of vehicles.values()) {
+    const dr = o !== v && o.alive && o.driver && ents.get(o.driver);
+    if (!dr || dr.team === b.team || (bomber && o.y > 5)) continue;
+    const d = Math.hypot(o.x - v.x, o.y - v.y, o.z - v.z) * (AIR.has(o.type) && o.y > 5 ? (v.type === 'heli' ? 1.5 : 0.4) : 1);
+    if (d < bd) { bd = d; best = { veh: o }; }
+  }
+  for (const e of ents.values()) {
+    if (!e.alive || e.inVeh || e.isZombie || e.team === b.team) continue;
+    const d = Math.hypot(e.x - v.x, e.z - v.z) * (v.type === 'heli' || bomber ? 1 : 1.6);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+const aimNoise = (P, dist, D) => P.map((c) => c + rnd(-1, 1) * dist * D.err * 0.8); // bot netrafí presne
+// bot pilot: rozbeh po dráhe a stúpanie; stíhačka a lietadlo naháňajú lietadlá, na zem útočia strmhlav a včas vyberú;
+// bombardér zhodí salvu bômb s predstihom podľa rýchlosti; vrtuľník visí vo výške, strieľa a uhýba do strán
+function botFly(b, v, dt) {
+  const T = VT[v.type], D = DIFF[match.diff] || DIFF[1];
+  if (now > (b.fT || 0)) { b.fT = now + 0.5; b.ft = airTarget(b, v); }
+  const t = b.ft, tv = t?.veh, live = tv ? tv.alive && tv.driver : t?.alive && !t.inVeh;
+  const P = live ? (tv ? [tv.x, tv.y + VT[tv.type].h * 0.5, tv.z] : [t.x, t.y + 1, t.z]) : null;
+  const dx = P ? P[0] - v.x : 0, dy = P ? P[1] - v.y : 0, dz = P ? P[2] - v.z : 0, hd = Math.hypot(dx, dz), dist = Math.hypot(hd, dy) || 1;
+  const toYaw = Math.atan2(-dx, -dz), fwd = dirOf(v.yaw, v.pitch), err = P ? Math.acos(clamp((dx * fwd[0] + dy * fwd[1] + dz * fwd[2]) / dist, -1, 1)) : 9;
+  if (incoming(v, 300)) { // svetlice: vrtuľník automaticky (raketa do 180 m), pilot reaguje so zdržaním a nie vždy
+    if (v.type === 'heli') { if (incoming(v, 180)) dropFlares(v); }
+    else { b.flareAt ??= Math.random() < 0.6 ? now + rnd(0.4, 1.4) : Infinity; if (now >= b.flareAt) { dropFlares(v); b.flareAt = Infinity; } }
+  } else b.flareAt = null;
+  if (!v.onGround) b.airOk = now;
+  if (now - (b.airOk ??= now) > 20) { [b.x, b.y, b.z] = exitSpot(v); b.vy = 0; b.path = null; b.airOk = null; setDriver(v, null); return; } // nevzlietne: vystúpi
+  if (WING.has(v.type)) {
+    const ST = FLY[v.type][2];
+    let wy = v.yaw, wp = 0;
+    if (v.onGround) { wy = v.home.yaw; wp = v.speed > ST + 2 ? 0.3 : 0; } // rozbeh po dráhe
+    else if (v.airT < 5 || !P) { wy = P ? toYaw : v.yaw + 0.4; wp = v.y < 70 ? 0.32 : clamp((70 - v.y) * 0.02, -0.2, 0.2); } // stúpanie, bez cieľa krúži
+    else if (v.type === 'bomber') {
+      const lead = v.speed * Math.sqrt((2 * Math.max(15, v.y - P[1])) / 9.8); // kam dopadne bomba zhodená teraz
+      wy = now < (b.pass || 0) ? v.yaw : toYaw; wp = clamp((85 - v.y) * 0.03, -0.25, 0.3);
+      if (now >= (b.pass || 0) && Math.abs(angDiff(v.yaw, toYaw)) < 0.2 && hd < lead + 60) { b.bombs = 6; b.pass = now + 10; } // salva a preletí ďalej
+      if (b.bombs > 0 && now >= v.next) { vehFire(v, 'bomb', b); b.bombs--; }
+    } else if (now < (b.pull || 0)) { wp = 0.55; } // vyberá strmhlavý let
+    else if (now < (b.brk || 0)) { wy = v.yaw + b.brkDir * 1.2; wp = 0.12; } // po prelete okolo cieľa uhne, aby sa nezrazili
+    else {
+      wy = toYaw; wp = Math.atan2(dy, hd || 1);
+      if (tv && tv.y > 5 && dist < 75) { b.brk = now + rnd(1.6, 2.6); b.brkDir = Math.random() < 0.5 ? -1 : 1; }
+      if (!tv || tv.y < 5) { // cieľ na zemi: priblížiť sa vo výške, potom strmhlav a včas vybrať
+        if (hd > 260) wp = clamp((75 - v.y) * 0.02, -0.25, 0.3);
+        if (v.y < 30 || hd < 45) b.pull = now + 2.2;
+      }
+    }
+    if (v.y > 125 && wp > -0.05) wp = -0.15; // nevyťahovať sa až po strop mapy
+    if (!v.onGround) { // nenaraziť do zeme a stavieb
+      if (v.y < 22 && wp < 0.3) wp = 0.35;
+      const look = Math.max(45, v.speed * 1.6);
+      if (rayMap([v.x, v.y + 1, v.z], fwd, RAY, look) < look) { wp = 0.7; wy = v.yaw + 0.8; }
+    }
+    jetVeh(v, dt, 1, false, wy, wp);
+    if (P && v.alive && !v.onGround && v.type !== 'bomber') {
+      if (err < 0.08 && dist < 330) vehFire(v, T.w, b, aimNoise(P, dist, D));
+      if (T.alt === 'missile' && tv && err < 0.35 && dist > 90 && dist < 600 && now > (b.mT || 0)) { b.mT = now + rnd(5, 9); vehFire(v, 'missile', b, P, tv.id); }
+      if (T.alt === 'rocket' && (!tv || tv.y < 5) && err < 0.1 && dist < 260 && now > (b.mT || 0)) { b.mT = now + rnd(1.5, 3); vehFire(v, 'rocket', b, P); }
+    }
+  } else { // vrtuľník
+    const alt = P ? clamp(P[1] + 28, 28, 70) : 40;
+    let f = 0, s = 0, wy = v.yaw;
+    if (!v.onGround && v.y > 8) {
+      if (P) { wy = toYaw; f = hd > 120 ? 1 : hd < 55 ? -0.6 : 0; s = hd < 160 ? Math.sin(now * 0.8 + b.id.charCodeAt(1)) * 0.7 : 0; }
+      else { f = 0.5; wy = v.yaw + 0.3; } // hliadkuje
+    }
+    heliVeh(v, dt, f, s, false, clamp((alt - v.y) * 0.2, -1, 1), wy);
+    if (P && v.alive && Math.abs(angDiff(v.yaw, toYaw)) < 0.3 && dist < 220) {
+      vehFire(v, T.w, b, aimNoise(P, dist, D));
+      if (dist > 50 && dist < 180 && (!tv || tv.y < 5) && now > (b.mT || 0)) { b.mT = now + rnd(2, 4); vehFire(v, T.alt, b, P); }
+    }
+  }
+  if (v.alive) airCollide(v);
+  sinkCheck(v, dt);
+  if (v.alive && v.y < -8) destroyVeh(v, v.lastDriver, 'crash');
+  if (v.alive) { b.x = v.x; b.y = v.y + T.seat; b.z = v.z; b.yaw = v.yaw; b.pitch = v.pitch; b.moving = true; }
 }
 
 function muzzleV(v, key, side) {
   const V = v.view;
   if (v.type === 'tank' || v.type === 'mg') { tmpV.set(0, 0, v.type === 'mg' ? -1.5 : -3.9); V.barrel.localToWorld(tmpV); }
   else {
+    V.g.position.set(v.x, v.y, v.z); V.g.rotation.set(v.pitch, v.yaw, v.roll); V.g.updateMatrixWorld(); // poloha z tohto snímku (bot pilot strieľa ešte pred vykreslením)
     if (key === 'minigun') tmpV.set(0, 0.8, -2.8);
     else if (key === 'rocket') tmpV.set(side * 1.4, 1.0, -1);
     else if (key === 'jetgun') tmpV.set(0, 1.1, -7.2);
@@ -1159,47 +1443,57 @@ function muzzleV(v, key, side) {
   }
   return [tmpV.x, tmpV.y, tmpV.z];
 }
-function vehFire(v, key) {
+// sh = kto strieľa (hráč alebo bot pilot), aim = kam mieri, tg = vozidlo, na ktoré sa navádza raketa
+function vehFire(v, key, sh = me, aim = aimPt, tg = null) {
   if (key === 'horn') { if (now > v.next) { v.next = now + 0.7; sfx('horn'); send({ t: 'horn', v: v.id }); } return; }
-  const Wv = VW[key], slot = key === VT[v.type].alt ? 'next2' : 'next';
+  const Wv = VW[key], slot = key === VT[v.type].alt ? 'next2' : 'next', mine = sh === me;
   if (now < v[slot]) return;
   v[slot] = now + Wv.rate;
   v.side = -(v.side || 1);
+  if (Wv.drop) { // bomba: vypadne spod bombardéra a letí ďalej jeho rýchlosťou, kým nedopadne
+    const d = dirOf(v.yaw, v.pitch), a = [v.x - Math.sin(v.yaw) * v.side * 0.8, v.y + 0.6, v.z].map(r2), vel = [d[0] * v.speed, d[1] * v.speed - 3, d[2] * v.speed].map(r2);
+    launch(key, a, vel, sh.id, v.id, true);
+    send({ t: 'p', k: key, a, d: vel, by: sh.id, v: v.id });
+    return;
+  }
   const a = muzzleV(v, key, v.side);
   let dir;
   if (v.type === 'tank' || v.type === 'mg') dir = dirOf(v.tur, v.tup);
-  else { const dx = aimPt[0] - a[0], dy = aimPt[1] - a[1], dz = aimPt[2] - a[2], l = Math.hypot(dx, dy, dz) || 1; dir = [dx / l, dy / l, dz / l]; }
+  else { const dx = aim[0] - a[0], dy = aim[1] - a[1], dz = aim[2] - a[2], l = Math.hypot(dx, dy, dz) || 1; dir = [dx / l, dy / l, dz / l]; }
   if (Wv.proj) {
-    const sp = Wv.proj[0] + (v.type === 'jet' ? v.speed : 0), vel = dir.map((c) => r2(c * sp));
-    launch(key, a, vel, me.id, v.id, true);
-    send({ t: 'p', k: key, a: a.map(r2), d: vel, by: me.id, v: v.id });
-    if (v.type === 'tank') { shake = Math.max(shake, 0.35); burst(a, 0xffc060, 3, 2, 1.2, 0.15, 0, 1, true); burst(a, 0x888888, 5, 2, 1, 0.8, -1, 2); }
+    if (key === 'missile' && mine) tg = lockTarget(v, me, dirOf(me.yaw, me.pitch))?.id || null; // raketa sa navádza na zamerané vozidlo
+    const sp = Wv.proj[0] + (WING.has(v.type) ? v.speed : 0), vel = dir.map((c) => r2(c * sp));
+    launch(key, a, vel, sh.id, v.id, true, tg);
+    send({ t: 'p', k: key, a: a.map(r2), d: vel, by: sh.id, v: v.id, tg: tg || undefined });
+    if (v.type === 'tank' && mine) { shake = Math.max(shake, 0.35); burst(a, 0xffc060, 3, 2, 1.2, 0.15, 0, 1, true); burst(a, 0x888888, 5, 2, 1, 0.8, -1, 2); }
     return;
   }
-  const h = castShot(a, jitter(dir, Wv.spread), me, 450);
-  if (h.ent) { h.ent.flashT = now; hitMark(h.head, h.ent.hp - Wv.dmg <= 0); hitEnt(h.ent, Wv.dmg * (h.head ? 1.4 : 1), me.id, h.head, key); }
-  else if (h.veh) { hitMark(false, false); hitVeh(h.veh, Wv.dmg, me.id, key, false); }
+  const h = castShot(a, jitter(dir, Wv.spread), sh, 450);
+  if (h.ent) { h.ent.flashT = now; if (mine) hitMark(h.head, h.ent.hp - Wv.dmg <= 0); hitEnt(h.ent, Wv.dmg * (h.head ? 1.4 : 1), sh.id, h.head, key); }
+  else if (h.veh) { if (mine) hitMark(false, false); hitVeh(h.veh, Wv.dmg, sh.id, key, false); }
   const end = h.point.map(r2);
-  shotFx(me, [end], a, key);
-  send({ t: 'f', id: me.id, w: key, a: a.map(r2), e: [end] });
+  shotFx(sh, [end], a, key);
+  send({ t: 'f', id: sh.id, w: key, a: a.map(r2), e: [end] });
 }
 
 // --- strely s výbuchom (kanón, rakety) ---
 const projs = [];
 const projGeo = new THREE.SphereGeometry(1, 8, 6), projMat = new THREE.MeshBasicMaterial({ color: 0xffd080 }), acidMat = new THREE.MeshBasicMaterial({ color: 0x9be03a });
-function launch(k, a, vel, by, vid, local) {
+function launch(k, a, vel, by, vid, local, tg = null) {
   const P = VW[k]?.proj;
   if (!P) return;
   const m = new THREE.Mesh(projGeo, VW[k].acid ? acidMat : projMat);
   m.scale.setScalar(P[4]);
   m.position.set(a[0], a[1], a[2]);
   scene.add(m);
-  projs.push({ x: a[0], y: a[1], z: a[2], vx: vel[0], vy: vel[1], vz: vel[2], g: P[1], r: P[2], dmg: P[3], k, by, vid, local, life: VW[k].fuse || 5, fuse: VW[k].fuse, m });
+  projs.push({ x: a[0], y: a[1], z: a[2], vx: vel[0], vy: vel[1], vz: vel[2], g: P[1], r: P[2], dmg: P[3], k, by, vid, local, life: VW[k].life || VW[k].fuse || 5, fuse: VW[k].fuse, m, tg: vehicles.has(tg) ? tg : null, fl: null });
   sfx(VW[k].snd, distVol(a[0], a[2], 0.9));
 }
+const TRAIL = new Set(['missile', 'rocket', 'rpg']); // rakety ťahajú za sebou biely dym a plameň
 function tickProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
     const p = projs[i];
+    if ((p.tg || p.fl) && steerProj(p, dt)) { scene.remove(p.m); projs.splice(i, 1); continue; } // navádzaná raketa vybuchla pri cieli
     p.vy -= p.g * dt;
     p.life -= dt;
     const dx = p.vx * dt, dy = p.vy * dt, dz = p.vz * dt, len = Math.hypot(dx, dy, dz) || 1e-6, o = [p.x, p.y, p.z], d = [dx / len, dy / len, dz / len];
@@ -1220,6 +1514,7 @@ function tickProjs(dt) {
       const h = castShot(o, d, ents.get(p.by) || { team: '?' }, len, p.vid);
       t = h.t;
       if ((h.ent || h.veh) && t < len && p.by === me?.id) hitMark(false, false);
+      if (h.veh && t < len && p.k === 'missile') hitVeh(h.veh, p.dmg * 1.5, p.by, p.k, true); // priamy zásah raketou ako pri výbuchu tesne pri cieli
     } else t = rayMap(o, d, RAY, len);
     if (t < len || p.life <= 0) {
       scene.remove(p.m);
@@ -1229,7 +1524,10 @@ function tickProjs(dt) {
     }
     p.x += dx; p.y += dy; p.z += dz;
     p.m.position.set(p.x, p.y, p.z);
-    if (Math.random() < 0.6) burst(o, 0xa0a0a0, 1, 0.4, 0.45, 0.6, -0.5, 1.2);
+    if (TRAIL.has(p.k)) {
+      for (let s = 0, n = Math.min(4, Math.ceil(len / 1.6)); s < n; s++) { const q = (len * s) / n; puff(airVapor, o[0] + d[0] * q, o[1] + d[1] * q, o[2] + d[2] * q, rnd(-0.4, 0.4), rnd(-0.1, 0.5), rnd(-0.4, 0.4), p.k === 'missile' ? 1.8 : 1.2, 0.93, 0.93, 0.9, 0.55); }
+      puff(airFire, p.x, p.y, p.z, 0, 0, 0, 0.09, 1, 0.75, 0.35);
+    } else if (Math.random() < 0.6) burst(o, 0xa0a0a0, 1, 0.4, 0.45, 0.6, -0.5, 1.2);
   }
 }
 function clearProjs() { for (const p of projs) scene.remove(p.m); projs.length = 0; clearBullets(); }
@@ -1237,20 +1535,22 @@ function clearProjs() { for (const p of projs) scene.remove(p.m); projs.length =
 // výbuch: každý hráč poškodí len to, čo sám počíta (svojich vojakov a svoje vozidlá)
 function doBoom(x, y, z, r, dmg, by, w, net) {
   if (VW[w]?.acid) { burst([x, y, z], 0x9be03a, 12, 3, 0.16, 0.6, 9); burst([x, y, z], 0x5c8a1a, 4, 1, 0.5, 0.7, 0, 1.2); } // kyselina, nie výbuch
+  else if (w === 'stomp') stompFx(x, y, z, r);
+  else if (w === 'crash' && y < 4 && !onLand(MAP.id, x, z)) splash(x, z, r / 7); // havária do mora: voda, nie oheň
   else explode(x, y, z, r);
-  const att = ents.get(by);
+  const att = ents.get(by), mates = (o) => att && o.team === att.team && (att.isZombie || !match.ff); // zombíci sa nezrania nikdy, hráči pri friendly fire áno
   for (const e of ents.values()) {
     const d = Math.hypot(e.x - x, e.y + 0.9 - y, e.z - z), k = 1 - d / r;
     if (d >= r || e.inVeh) continue;
     e.imp = [((e.x - x) / (d || 1)) * 9 * k, 3 + 5 * k, ((e.z - z) / (d || 1)) * 9 * k]; e.impT = now; // kam odletí telo
-    if (!e.alive || !owns(e) || e.id === by || (att && e.team === att.team)) continue;
+    if (!e.alive || !owns(e) || e.id === by || mates(e)) continue;
     if (!VW[w]?.acid) { e.kx = e.imp[0]; e.kz = e.imp[2]; e.vy = Math.max(e.vy, 5 * k); } // tlaková vlna odhodí aj živého
     applyHit(e, dmg * k + 8, by, false, w);
   }
   for (const v of vehicles.values()) {
     if (!v.alive || !simV(v) || (v.driver && v.driver === by)) continue;
     const dr = v.driver && ents.get(v.driver);
-    if (att && dr && dr.team === att.team) continue;
+    if (dr && mates(dr)) continue;
     const d = Math.max(0, Math.hypot(v.x - x, v.y + 1 - y, v.z - z) - v.r);
     if (d < r) applyVehHit(v, dmg * (1 - d / r), by, w, true);
   }
@@ -1321,6 +1621,11 @@ const SFX = {
   siren: (v) => { const t = AC.currentTime, o = osc('triangle', 720, t, 4.6), f = AC.createBiquadFilter(); wobble(o, 0.45, 170, t, 4.6); f.type = 'lowpass'; f.frequency.value = 1400; o.connect(f).connect(swell(t, v * 0.35, 0.8, 4.5)); },
   howl: (v) => { const t = AC.currentTime, o = osc('sine', 360, t, 2.5); o.frequency.linearRampToValueAtTime(560, t + 0.6); o.frequency.linearRampToValueAtTime(430, t + 2.2); o.connect(swell(t, v * 0.4, 0.3, 2.4)); },
   ready: (v) => { tone(v * 0.3, 660, 650, 0.1, 'triangle'); tone(v * 0.3, 990, 980, 0.18, 'triangle', 0.1); },
+  // vzdušný boj: zameraný cieľ, raketa letí na teba, svetlice, dopad do mora
+  lock: (v) => { tone(v * 0.25, 1760, 1750, 0.07, 'square'); tone(v * 0.25, 1760, 1750, 0.07, 'square', 0.1); },
+  warn: (v) => tone(v * 0.3, 1050, 1040, 0.12, 'square'),
+  flare: (v) => { noiseHit(v * 0.7, 2800, 0.6, 'highpass'); tone(v * 0.2, 900, 260, 0.45, 'triangle'); },
+  splash: (v) => { noiseHit(v * 1.2, 800, 1.1); noiseHit(v * 0.7, 3200, 1.4, 'highpass', 0.06); },
   jet: (v) => {
     const t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
     s.buffer = NOISE; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
@@ -1525,6 +1830,48 @@ function stain(x, y, z, r) {
 function tickStains() { // škvrna vydrží 25 s, posledných 5 s bledne
   for (const s of stains) { if (!s.m.visible) continue; const a = now - s.t; if (a > 25 || a < 0) s.m.visible = false; else s.m.material.opacity = Math.min(0.85, (25 - a) / 5); }
 }
+// ---------- stopy na stenách a zemi: diery po guľkách, spáleniny s dierou po výbuchoch, krv za zasiahnutým ----------
+// každý druh = jedna sieť s kópiami (1 vykreslenie); najstaršia stopa sa prepíše novou, nová mapa ich zmaže
+function decalTex(draw) { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const blot = (g, x, y, r, rgba) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, rgba); q.addColorStop(1, rgba.replace(/[\d.]+\)$/, '0)')); g.fillStyle = q; g.fillRect(0, 0, 128, 128); };
+const DECALS = {
+  hole: [decalTex((g) => { blot(g, 64, 64, 60, 'rgba(45,40,34,0.55)'); blot(g, 64, 64, 22, 'rgba(0,0,0,1)'); }), 220, 1], // diera po guľke
+  scorch: [decalTex((g) => { for (let i = 0; i < 16; i++) { const a = i * 2.4, d = 10 + (i % 5) * 7; blot(g, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 26 + (i % 3) * 10, 'rgba(10,8,6,0.5)'); } blot(g, 64, 64, 24, 'rgba(0,0,0,1)'); }), 50, 0.95], // čierna spálenina, uprostred diera
+  splat: [decalTex((g) => { for (let i = 0; i < 12; i++) { const a = i * 1.7, d = (i % 4) * 14; blot(g, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 10 + (i % 3) * 8, 'rgba(110,8,8,0.9)'); } blot(g, 64, 64, 26, 'rgba(90,4,4,0.95)'); }), 70, 0.9], // krv na stene
+};
+for (const k in DECALS) {
+  const [map, n, opacity] = DECALS[k], m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
+  DECALS[k] = { m, n, i: 0 };
+}
+const dObj = new THREE.Object3D();
+function decal(k, p, nrm, size) { // nálepka kolmo na plochu s normálou nrm, náhodne pootočená
+  const D = DECALS[k];
+  dObj.position.set(p[0] + nrm[0] * 0.02, p[1] + nrm[1] * 0.02, p[2] + nrm[2] * 0.02);
+  dObj.lookAt(p[0] + nrm[0], p[1] + nrm[1], p[2] + nrm[2]); dObj.rotateZ(Math.random() * 6.28);
+  dObj.scale.set(size, size, 1); dObj.updateMatrix();
+  D.m.setMatrixAt(D.i % D.n, dObj.matrix); D.i++; D.m.count = Math.min(D.i, D.n); D.m.instanceMatrix.needsUpdate = true;
+}
+function clearDecals() { for (const k in DECALS) { DECALS[k].i = 0; DECALS[k].m.count = 0; } }
+function boxNormal(b, p) { // strana boxu, do ktorej sa trafilo (najbližšia k bodu zásahu)
+  const d = [p[0] - b.min[0], b.max[0] - p[0], p[1] - b.min[1], b.max[1] - p[1], p[2] - b.min[2], b.max[2] - p[2]];
+  let k = 0;
+  for (let i = 1; i < 6; i++) if (d[i] < d[k]) k = i;
+  const n = [0, 0, 0]; n[k >> 1] = k & 1 ? 1 : -1;
+  return n;
+}
+function scorch(x, y, z, r) { // výbuch: spálenina na zemi pod ním a na stenách do pár metrov
+  const s = r / 7;
+  const dn = rayHit([x, y + 0.3, z], [0, -1, 0], RAY, 3);
+  if (dn.b && dn.t < 3) decal('scorch', [x, y + 0.3 - dn.t, z], [0, 1, 0], 4.2 * s);
+  let walls = 0;
+  for (const d of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) {
+    const h = rayHit([x, y, z], d, RAY, 2.5 * s);
+    if (!h.b || h.t >= 2.5 * s || walls >= 2) continue;
+    const p = [x + d[0] * h.t, y, z + d[2] * h.t];
+    decal('scorch', p, boxNormal(h.b, p), (3.4 - h.t) * s); walls++;
+  }
+}
 // zásah do tela: striekanec, hmla, škvrny pod obeťou a kvapkanie (bleedFx)
 function bloodHit(e, p, big) {
   burst(p, 0x9a0c0c, big ? 12 : 6, big ? 3.5 : 2.5, 0.11, 0.5, 12);
@@ -1539,6 +1886,8 @@ function explode(x, y, z, r = 7) {
   burst([x, y, z], 0xfff1b0, 6, 3 * s, 1.6 * s, 0.25, 0, 2 * s, true);
   burst([x, y + 0.4, z], 0x4a4a4a, 10, 2.2 * s, 1.6 * s, 1.8, -1.2, 4 * s);
   burst([x, y, z], 0x2a2a2a, 10, 9 * s, 0.18, 0.9, 14);
+  burst([x, y + 0.3, z], 0x8a8478, 14, 7 * s, 0.22, 1.1, 14); // úlomky omietky a betónu
+  scorch(x, y, z, r);
   const d = me ? Math.hypot(me.x - x, me.y - y, me.z - z) : 50;
   sfx('boom', clamp(1.2 - d / 90, 0.1, 1.2) * Math.min(1, s + 0.2));
   shake = Math.max(shake, clamp(1 - d / (30 * s), 0, 1));
@@ -1639,16 +1988,18 @@ function buildVM(k) {
 // ---------- streľba ----------
 // čupiaci hráč je o CR nižší: hlava a trup klesnú, nohy sa skrátia
 const cr = (e) => (e.crouch ? CR : 0);
-const headBox = (e) => ({ min: [e.x - 0.18, e.y + 1.45 - cr(e), e.z - 0.18], max: [e.x + 0.18, e.y + 1.82 - cr(e), e.z + 0.18] });
-const bodyBox = (e) => ({ min: [e.x - 0.32, e.y + 0.8 - cr(e) * 0.6, e.z - 0.32], max: [e.x + 0.32, e.y + 1.45 - cr(e), e.z + 0.32] });
-const legBox = (e) => ({ min: [e.x - 0.26, e.y, e.z - 0.26], max: [e.x + 0.26, e.y + 0.8 - cr(e) * 0.6, e.z + 0.26] });
+const hs = (e) => (e.isZombie ? (ZK[e.zk] || ZK[0])[4] : 1); // zásahové boxy rastú s veľkosťou zombíka (obor, titan)
+const hy = (e) => hs(e) * (e.isZombie && e.zk === 7 ? 0.55 : 1); // plazivec je nízko pri zemi
+const headBox = (e) => { const s = hs(e), y = hy(e); return { min: [e.x - 0.18 * s, e.y + (1.45 - cr(e)) * y, e.z - 0.18 * s], max: [e.x + 0.18 * s, e.y + (1.82 - cr(e)) * y, e.z + 0.18 * s] }; };
+const bodyBox = (e) => { const s = hs(e), y = hy(e); return { min: [e.x - 0.32 * s, e.y + (0.8 - cr(e) * 0.6) * y, e.z - 0.32 * s], max: [e.x + 0.32 * s, e.y + (1.45 - cr(e)) * y, e.z + 0.32 * s] }; };
+const legBox = (e) => { const s = hs(e), y = hy(e); return { min: [e.x - 0.26 * s, e.y, e.z - 0.26 * s], max: [e.x + 0.26 * s, e.y + (0.8 - cr(e) * 0.6) * y, e.z + 0.26 * s] }; };
 
 // lúč: mapa, nepriateľskí vojaci (hlava/telo) a vozidlá (prázdne aj nepriateľské; vlastné vozidlo strelca sa preskočí)
 function castShot(o, d, shooter, maxT = 300, skipVid = shooter.inVeh) {
   const mh = rayHit(o, d, RAY, maxT);
   let best = mh.t, ent = null, head = false, veh = null, leg = false;
   for (const e of ents.values()) {
-    if (!e.alive || e.inVeh || e === shooter || e.team === shooter.team) continue;
+    if (!e.alive || e.inVeh || e === shooter || (e.team === shooter.team && !match.ff)) continue; // friendly fire: aj svojich
     if (Math.abs(e.x - o[0]) > maxT + 1 || Math.abs(e.z - o[2]) > maxT + 1) continue;
     let t = rayBox(o, d, headBox(e), best);
     if (t >= 0 && t < best) { best = t; ent = e; head = true; leg = false; }
@@ -1660,7 +2011,7 @@ function castShot(o, d, shooter, maxT = 300, skipVid = shooter.inVeh) {
   for (const v of vehicles.values()) {
     if (!v.alive || v.id === skipVid) continue;
     const dr = v.driver && ents.get(v.driver);
-    if (dr && dr.team === shooter.team) continue;
+    if (dr && dr.team === shooter.team && !match.ff) continue;
     const t = rayBox(o, d, vehBox(v), best);
     if (t >= 0 && t < best) { best = t; veh = v; ent = null; head = false; }
   }
@@ -1732,6 +2083,8 @@ function tickBullets(dt) {
       if (h.ent) {
         const dm = dmg * (h.head ? w.head : h.leg ? w.leg : 1);
         bloodHit(h.ent, h.point, h.head);
+        const bh = rayHit(h.point, d, RAY, 2.5); // krv vystrekne na stenu za zasiahnutým
+        if (bh.b && bh.t < 2.5) { const q = [h.point[0] + d[0] * bh.t, h.point[1] + d[1] * bh.t, h.point[2] + d[2] * bh.t]; decal('splat', q, boxNormal(bh.b, q), rnd(0.45, 0.9) * (h.head ? 1.4 : 1)); }
         h.ent.imp = [d[0] * 2.5, 1, d[2] * 2.5]; h.ent.impT = now; // telo padne v smere guľky
         if (b.by === me?.id) hitMark(h.head, h.ent.hp - dm <= 0);
         if (h.head && h.ent.isZombie && h.ent.hp - dm <= 0) h.ent.headless = true; // strelec vidí ustrelenú hlavu hneď
@@ -1740,8 +2093,9 @@ function tickBullets(dt) {
       } else if (h.veh) { if (b.by === me?.id) hitMark(false, false); hitVeh(h.veh, dmg, b.by, b.wk, false); burst(h.point, 0xffe08a, 3, 3, 0.07, 0.2, 9, 0, true); dead = true; }
       else {
         const box = h.box || rayHit(o, d, RAY, left).b, kind = box?.k, p = [o[0] + d[0] * h.t, o[1] + d[1] * h.t, o[2] + d[2] * h.t];
-        burst(p, IMPACT[kind] || 0xb8b0a0, 3, 2.5, 0.08, 0.3, 9, 0, IMPACT[kind] === 0xffe08a);
-        burst(p, 0x9a948a, 1, 0.4, 0.15, 0.45, -0.5, 0.6); // obláčik prachu
+        burst(p, IMPACT[kind] || 0xb8b0a0, 5, 3, 0.08, 0.35, 9, 0, IMPACT[kind] === 0xffe08a);
+        burst(p, 0x9a948a, 2, 0.5, 0.18, 0.55, -0.5, 0.7); // obláčik prachu
+        if (box && !canBreak(box) && !PEN[kind]) decal('hole', p, boxNormal(box, p), 0.16); // diera ostane v stene (nie v lístí, plechu či debne)
         if (b.local) damageBox(box, dmg, true);
         const keep = (PEN[kind] || 0) * w.pen;
         if (!box || keep < 0.12 || b.pen >= 2) { dead = true; break; }
@@ -1832,6 +2186,8 @@ function applyHit(e, dmg, by, head, w) {
   if (e === me && has('morf')) dmg *= 0.4;
   if (e === me && armor) dmg *= 0.6;
   if (e === me) dmg *= perk.arm;
+  if (e.npc) dmg *= 0.5; // preživší vydržia dvakrát viac, nech sprevádzanie nie je lotéria
+  if (e.isZombie && e.zk === 6 && W[w]?.v && !head) dmg *= 0.35; // pancierník: guľky do tela odrazí vesta, platí hlava a výbuchy
   e.hp -= dmg; e.lastHurt = now;
   if (now - e.flashT > 0.05) bloodHit(e, [e.x, e.y + 1.2, e.z], head); // rana od súpera cez sieť alebo od výbuchu: krv vidí aj tento hráč
   if (e.isZombie) { // zásah zombíka pribrzdí a odsotí (obor a boss sa takmer nepohnú); hlava ustrelená pri smrteľnej rane do hlavy
@@ -1851,6 +2207,7 @@ function applyHit(e, dmg, by, head, w) {
   if (e.isBot && att && att.alive) { e.target = att; e.goal = [att.x, att.z]; e.path = null; e.repath = 0; }
   if (e.hp > 0) return;
   e.hp = 0; e.alive = false; e.respawnAt = e.isZombie ? Infinity : now + (match.mode === 'zombie' ? 20 : 3.5); e.inVeh = null;
+  if (e.isZombie && e.zk === 5) zBoom(e, by); // výbušák zastrelený hráčom vybuchne a zraní zombíkov okolo
   if (e === me) { showDeath(att, w); armor = false; }
   const m = { v: e.id, k: by, w, hd: head ? 1 : 0 };
   if (role === 'guest') send({ t: 'k', ...m }); else onKill(m);
@@ -1859,7 +2216,7 @@ function applyHit(e, dmg, by, head, w) {
 function onKill(m) {
   const v = ents.get(m.v), k = ents.get(m.k);
   if (v) { v.deaths++; v.streak = 0; }
-  if (k && k !== v) { k.kills++; k.streak++; if (match.mode === 'gun' && owns(k)) setGun(k); }
+  if (k && k !== v && !(v && k.team === v.team)) { k.kills++; k.streak++; if (match.mode === 'gun' && owns(k)) setGun(k); } // zabitie spoluhráča (friendly fire) sa nepočíta
   if (role === 'host') send({ t: 'K', v: m.v, k: m.k, w: m.w, hd: m.hd });
   if (v && me && !v.isZombie) { // zombíkov je priveľa, do výpisu idú len hráči
     const cls = (e) => (e.team === me.team ? 'fa' : 'fb');
@@ -1869,7 +2226,7 @@ function onKill(m) {
   for (const e of ents.values()) total += e.kills;
   if (total === 1 && k && k !== v && match.mode !== 'zombie') pop('PRVÁ KRV · ' + k.name);
   if (v?.isZombie && k === me && Math.random() < 0.1) dropBag(v.x, v.z); // zombík občas pustí batoh
-  if (k && k === me && v !== me) onMyKill(m);
+  if (k && k === me && v !== me && v?.team !== me.team) onMyKill(m);
   if (match.story != null && v?.isZombie && k && !k.isZombie) story.kills++; // cieľ „zabi n“ v príbehu
   checkEnd();
 }
@@ -1888,7 +2245,7 @@ function buy(k) {
 }
 function onMyKill(m) {
   const vz = ents.get(m.v);
-  if (vz?.isZombie) { cash += ZCASH[vz.zk | 0] || 10; if (vz.zk === 4) pop('BOSS ZNIČENÝ · +300 💰'); }
+  if (vz?.isZombie) { cash += ZCASH[vz.zk | 0] || 10; if (vz.zk === 4) pop(`TITAN ZNIČENÝ · +${ZCASH[4]} 💰`); }
   sfx('kill');
   addXp(vz?.isZombie ? 3 : m.hd ? 15 : 10);
   multi.n = now - multi.t < 4 ? multi.n + 1 : 1;
@@ -1977,6 +2334,8 @@ function botDrive(b, v, dt) {
   b.x = v.x; b.y = v.y + VT[v.type].seat; b.z = v.z; b.yaw = v.yaw; b.moving = true;
 }
 function updateBot(b, dt) {
+  const fv = b.inVeh && vehicles.get(b.inVeh);
+  if (fv && AIR.has(fv.type)) { botFly(b, fv, dt); return; } // pilot
   const D = DIFF[match.diff] || DIFF[1];
   b.think = (b.think || 0) - dt;
   if (b.think <= 0) {
@@ -2053,16 +2412,61 @@ function updateBot(b, dt) {
 const Z = { wave: 0, toSpawn: 0, next: 0, breakUntil: 0, on: false, field: null, fieldAt: 0, won: false, left: 0, brk: 0 };
 function zombieLook(e, kind) {
   e.zk = kind;
-  const K = ZK[kind] || ZK[0];
-  e.view.g.scale.setScalar(K[4]);
+  const K = ZK[kind] || ZK[0], S = K[4], fat = kind === 5 ? 1.35 : 1;
+  e.view.g.scale.set(S * fat, S * (kind === 7 ? 0.55 : 1), S * fat); // výbušák je nafúknutý, plazivec nízko pri zemi
   e.view.mat.color.setHex(K[5]);
   e.tag.visible = false;
 }
-// oživí zombíka daného druhu na mieste; w = sila (vlna alebo číslo misie), duo = hrajú dvaja (boss má viac života)
+// oživí zombíka daného druhu na mieste; w = sila (vlna alebo číslo misie): s každou vlnou majú viac života, silnejší úder a sú rýchlejší; duo = hrajú dvaja
 function raise(e, kind, x, z, w, duo) {
-  const K = ZK[kind];
-  Object.assign(e, { x, y: 0.1, z, vy: 0, hp: K[1] + w * (kind === 2 ? 50 : 12) + (kind === 4 && duo ? 1500 : 0), alive: true, spawnProt: 0, lastHurt: now, zspd: K[2] + Math.min(1, w * 0.08), zdmg: K[3], nextAtk: 0, inVeh: null, headless: false, stag: 0, flowUntil: 0, kx: 0, kz: 0 });
+  const K = ZK[kind], T = kind === 4;
+  Object.assign(e, { x, y: 0.1, z, vy: 0, hp: T ? K[1] + w * 400 + (duo ? 6000 : 0) : Math.round(K[1] * (1 + 0.1 * w)) + (kind === 2 ? w * 30 : 0), alive: true, spawnProt: 0, lastHurt: now,
+    zspd: K[2] + (T ? 0 : Math.min(1.2, w * 0.06)), zdmg: K[3] * (1 + 0.04 * w), nextAtk: 0, inVeh: null, headless: false, stag: 0, flowUntil: 0, kx: 0, kz: 0,
+    r: T ? 1.1 : undefined, h: T ? 3 : undefined, boomed: false, stompAt: now + 3, tStuck: 0, ghostT: 0 }); // titan: široké telo, chodí len širokými ulicami
   zombieLook(e, kind);
+}
+// druh zombíka podľa vlny: čím ďalej, tým viac druhov naraz; každá štvrtá vlna je nálet bežcov
+function zKind(w) {
+  const P = [[0, 10], [1, w >= 2 ? 4 + w * 0.3 : 0], [3, w >= 3 ? 2 : 0], [2, w >= 3 ? 0.8 + w * 0.08 : 0], [5, w >= 4 ? 1.6 : 0], [7, w >= 5 ? 2 : 0], [6, w >= 7 ? 1.2 + w * 0.05 : 0]];
+  if (w % 4 === 0) P[1][1] *= 4;
+  let r = Math.random() * P.reduce((a, p) => a + p[1], 0);
+  for (const [k, p] of P) if ((r -= p) < 0) return k;
+  return 0;
+}
+// kde sa zombík zjaví: napoly pôvodné miesta hordy, napoly veľké voľné priestranstvá; vždy ďalej ako 35 m od hráčov
+function zSpot(hs) {
+  const live = hs.filter((e) => e.alive), far = (p) => live.every((e) => Math.hypot(e.x - p[0], e.z - p[1]) > 35);
+  const open = (MAP.open || []).filter(far), base = (MAP.zombieSpawns || []).filter(far), L = open.length && (!base.length || Math.random() < 0.5) ? open : base.length ? base : MAP.spawns.filter(far);
+  return L.length ? L[(Math.random() * L.length) | 0] : MAP.spawns[(Math.random() * MAP.spawns.length) | 0];
+}
+// titan s družinou: najbližšie voľné priestranstvo, ktoré je aspoň 40 m od hráčov
+function bossSpot(hs) {
+  const live = hs.filter((e) => e.alive), dn = (p) => Math.min(...live.map((e) => Math.hypot(e.x - p[0], e.z - p[1])));
+  return (MAP.open || []).filter((p) => !live.length || dn(p) > 40).sort((a, b) => dn(a) - dn(b))[0] || zSpot(hs);
+}
+function titan(zs, p, w, duo) { // boss veľký ako 4 poschodia sa zjaví spolu s kruhom zombíkov
+  const free = zs.filter((x) => !x.alive);
+  if (!free.length) return false;
+  raise(free[0], 4, p[0], p[1], w, duo);
+  for (let i = 1; i <= 8 && i < free.length; i++) { const a = (i / 8) * Math.PI * 2; raise(free[i], zKind(w), p[0] + Math.cos(a) * 6, p[1] + Math.sin(a) * 6, w, duo); }
+  pop('⚠ TITAN', 'red'); sfx('sting'); send({ t: 'pop', s: '⚠ TITAN' });
+  return true;
+}
+function zBoom(z, by) { // výbušák: pri hráčovi vybuchne sám (zraní hráčov), zastrelený vybuchne v mene strelca (zraní zombíkov)
+  if (z.boomed) return;
+  z.boomed = true; z.alive = false; z.hp = 0;
+  doBoom(z.x, z.y + 1, z.z, 5.5, 80, by, by === z.id ? 'zombie' : 'boom', true);
+}
+let tField = null, tFieldAt = 0;
+function titanStep(z) { // titan ide po mriežke len so širokými ulicami (WIDE), aby sa nezasekol medzi domami
+  if (now > tFieldAt) { tFieldAt = now + 1.5; tField = flowField(WIDE, [...ents.values()].filter((e) => e.team === 'A' && e.alive).map((e) => [e.x, e.z])); }
+  return flowStep(WIDE, tField, z.x, z.z);
+}
+function stompFx(x, y, z, r) { // dupnutie titana: prach do kruhu a otras zeme
+  burst([x, y, z], 0x8a8070, 26, r * 0.9, 0.9, 0.9, 1, 2.5);
+  burst([x, y, z], 0x5a5348, 12, r * 0.5, 0.25, 0.7, 12);
+  const d = me ? Math.hypot(me.x - x, me.z - z) : 99;
+  shake = Math.max(shake, clamp(1.2 - d / 30, 0, 1)); sfx('boom', clamp(1 - d / 80, 0.1, 0.9));
 }
 function zField() { // raz za sekundu prepočítaj cesty k živým obrancom
   if (now < Z.fieldAt) return;
@@ -2085,23 +2489,20 @@ function zombieTick(dt) {
   Z.brk = Z.on ? 0 : Math.max(0, Math.ceil(Z.breakUntil - now));
   if (!Z.on) {
     if (now < Z.breakUntil) return;
-    Z.wave++; Z.on = true; Z.toSpawn = 6 + Z.wave * 4 + (humans.length > 1 ? 4 : 0);
-    Z.bossDue = Z.wave === 5 || Z.wave === WAVES; // v polovici a na konci príde boss
-    const txt = 'VLNA ' + Z.wave + (Z.bossDue ? ' · ⚠ BOSS' : '');
+    Z.wave++; Z.on = true; Z.toSpawn = 8 + Z.wave * 4 + (humans.length > 1 ? 6 : 0);
+    Z.bossDue = Z.wave % 5 === 0; // každá piata vlna: titan s družinou
+    const txt = 'VLNA ' + Z.wave + (Z.bossDue ? ' · ⚠ TITAN' : Z.wave % 4 === 0 ? ' · BEŽCI' : '');
     pop(txt, 'red'); sfx('sting'); say(Z.bossDue ? 'z_boss' : 'z_wave');
     send({ t: 'pop', s: txt });
     return;
   }
   zField();
-  if (Z.toSpawn > 0 && now >= Z.next && MAP.zombieSpawns.length) {
-    const e = zs.find((x) => !x.alive);
-    if (e) {
-      const w = Z.wave, r = Math.random(), kind = Z.bossDue ? 4 : w >= 3 && r < 0.08 + w * 0.01 ? 2 : w >= 2 && r < 0.3 + w * 0.03 ? 1 : w >= 2 && r > 0.85 ? 3 : 0;
-      Z.bossDue = false;
-      const [sx, sz] = MAP.zombieSpawns[(Math.random() * MAP.zombieSpawns.length) | 0];
-      raise(e, kind, sx + rnd(-4, 4), sz + rnd(-4, 4), w, humans.length > 1);
-      Z.toSpawn--; Z.next = now + Math.max(0.35, 1.2 - w * 0.08);
-    }
+  if (Z.toSpawn > 0 && now >= Z.next) {
+    const w = Z.wave, duo = humans.length > 1;
+    if (Z.bossDue && titan(zs, bossSpot(humans), w, duo)) { Z.bossDue = false; Z.toSpawn = Math.max(0, Z.toSpawn - 9); }
+    const e = zs.find((x) => !x.alive), p = zSpot(humans);
+    if (e && p && Z.toSpawn > 0) { raise(e, zKind(w), p[0] + rnd(-4, 4), p[1] + rnd(-4, 4), w, duo); Z.toSpawn--; }
+    Z.next = now + Math.max(0.3, 1.1 - w * 0.05);
   }
   if (Z.toSpawn === 0 && alive === 0) {
     Z.on = false; Z.breakUntil = now + 15;
@@ -2116,8 +2517,8 @@ function clearTo(a, t, y) {
   return rayMap([a.x, a.y + y, a.z], [dx / d, dy / d, dz / d], RAY, d) >= d - 0.4;
 }
 // krok po mriežke k obrancom; pri tenkej stene domu je bunka zombíka „plná“, vtedy nesmie skočiť do susednej bunky cez stenu
-function zStep(z) {
-  const { g, n, half } = GRID, D = Z.field, ci = clamp(Math.floor(z.x + half), 0, n - 1), cj = clamp(Math.floor(z.z + half), 0, n - 1), wall = g[ci * n + cj];
+function zStep(z, D = Z.field) { // D = mapa ciest (zombíci k obrancom, preživší k hráčom)
+  const { g, n, half } = GRID, ci = clamp(Math.floor(z.x + half), 0, n - 1), cj = clamp(Math.floor(z.z + half), 0, n - 1), wall = g[ci * n + cj];
   if (!wall) return flowStep(GRID, D, z.x, z.z);
   let best = 65535, s = null;
   for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
@@ -2132,10 +2533,13 @@ function updateZombie(z, dt) {
   let t = null, bd = 1e9;
   for (const e of ents.values()) { if (e.team !== 'A' || !e.alive) continue; const d = Math.hypot(e.x - z.x, e.z - z.z) + Math.abs(e.y - z.y); if (d < bd) { bd = d; t = e; } }
   let mx = 0, mz = 0, climb = false;
+  const TI = z.zk === 4; // titan: dlhé ruky, dupnutie, len široké ulice
   if (t) {
     const dx = t.x - z.x, dz = t.z - z.z, hd = Math.hypot(dx, dz), dy = t.y - z.y;
     const see = hd < 14 && clearTo(z, t, 0.5); // priamo ide len tam, kam sa dá dôjsť (nie k oknu)
-    if (hd < 1.5 && Math.abs(dy) < 2.2 && clearTo(z, t, 1.4)) { // úder (cez stenu nie, cez okno áno)
+    if (z.zk === 5 && hd < 2.4 && Math.abs(dy) < 2.5) { zBoom(z, z.id); return; } // výbušák dobehol k hráčovi
+    if (TI && hd < 10 && Math.abs(dy) < 6 && now >= z.stompAt) { z.stompAt = now + 3.5; doBoom(z.x, z.y + 0.3, z.z, 10, 45, z.id, 'stomp', true); } // dupnutie: tlaková vlna aj cez steny
+    if (hd < (TI ? 4.5 : 1.5) && Math.abs(dy) < (TI ? 9 : 2.2) && clearTo(z, t, 1.4)) { // úder (cez stenu nie, cez okno áno)
       if (now >= z.nextAtk) {
         z.nextAtk = now + 1;
         const v = t.inVeh && vehicles.get(t.inVeh);
@@ -2150,18 +2554,21 @@ function updateZombie(z, dt) {
         launch('spit', a, vel, z.id, null, true);
         send({ t: 'p', k: 'spit', a: a.map(r2), d: vel, by: z.id });
       }
-    } else if ((hd < 3.5 && dy > 1) || ((see || !Z.field) && now > (z.flowUntil || 0))) { // vidí ho: ide priamo; pod obrancom na streche lezie po stene
+    } else if (!TI && ((hd < 3.5 && dy > 1) || ((see || !Z.field) && now > (z.flowUntil || 0)))) { // vidí ho: ide priamo; pod obrancom na streche lezie po stene
       mx = dx / (hd || 1); mz = dz / (hd || 1); climb = dy > 0.4 && hd < 3.5 && (dy > 1 || z.blk);
       z.stuckT = z.blk && !climb ? (z.stuckT || 0) + dt : 0;
       if (z.stuckT > 1.2) { z.stuckT = 0; z.flowUntil = now + 3; } // zasekol sa o stenu pod oknom: obíde dom k dverám
-    } else { const s = zStep(z); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
+    } else { const s = TI ? (hd < 12 && see ? null : titanStep(z)) : zStep(z); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
   }
   if (mx || mz) z.yaw += clamp(angDiff(z.yaw, Math.atan2(-mx, -mz)), -6 * dt, 6 * dt);
   z.vy = climb ? 3.2 : Math.max(z.vy - 22 * dt, -30);
   const px = z.x, pz = z.z;
   const sp = z.zspd * (bd > 70 ? 2.2 : 1) * (now < (z.stag || 0) ? 0.35 : 1); // cez polia bežia, pri základni spomalia, zásah ich pribrzdí
-  z.blk = moveBody(z, (mx * sp + z.kx) * dt, z.vy * dt, (mz * sp + z.kz) * dt, DYN); damp(z, dt);
+  if (TI && now < z.ghostT) { z.x += mx * sp * dt; z.z += mz * sp * dt; } // titan sa pretlačí, keď ostane visieť na rohu domu
+  else z.blk = moveBody(z, (mx * sp + z.kx) * dt, z.vy * dt, (mz * sp + z.kz) * dt, DYN);
+  damp(z, dt);
   z.moving = Math.hypot(z.x - px, z.z - pz) > 0.3 * dt;
+  if (TI) { z.tStuck = (mx || mz) && !z.moving ? z.tStuck + dt : 0; if (z.tStuck > 2.5) { z.tStuck = 0; z.ghostT = now + 1.5; } }
   if (z.blk && barrs.length && now >= z.nextAtk) { // stojí pri barikáde: búši do nej
     const b = barrs.find(({ box: q }) => z.x > q.min[0] - 0.8 && z.x < q.max[0] + 0.8 && z.z > q.min[2] - 0.8 && z.z < q.max[2] + 0.8 && Math.abs(z.y - q.min[1]) < 1.5);
     if (b) { z.nextAtk = now + 1; hitBarr(b, z.zdmg * 2); }
@@ -2261,19 +2668,60 @@ function storyTargets() { // miesta misií na mape (u oboch hráčov rovnaké)
 function storyBegin() { // začiatok misie u hostiteľa aj hosťa (po spawn)
   storyTargets();
   Object.assign(story, { step: 0, prog: 0, kills: 0, item: null, carrier: '', done: false, doneAt: 0, boss: false, next: now + 4 });
-  const S = curM().start && story.T[curM().start], off = curM().start === 'lz' ? 5 : 0; // vedľa vrtuľníka, nie v ňom
+  const S = curM().start && story.T[curM().start], off = curM().start === 'lz' || curM().start === 'heli' ? 5 : 0; // vedľa vrtuľníka, nie v ňom
   if (S && me) { me.x = S.x + off + (me.id === 'g' ? 0.8 : -0.8); me.z = S.z; me.y = 0.2; me.vy = 0; } // začiatok misie: v dome alebo pri vrtuľníku
   if (role !== 'guest') storyStep(0);
 }
 function storyStep(i) { // hostiteľ: nový cieľ
   const s = curM().steps[i], T = s.from && story.T[s.from];
   Object.assign(story, { step: i, prog: 0, kills: 0, carrier: '', item: s.goal === 'fetch' ? { x: T.x, z: T.z } : null });
+  if (s.goal === 'escort') s.who.forEach((nm, k) => { // preživší sa objavia vo „from“ (prog = 1, keď už idú za hráčom)
+    const n = ents.get('n' + k), [x, z] = nearFree(T.x + rnd(-1.5, 1.5), T.z + rnd(-1.5, 1.5));
+    if (n) Object.assign(n, { x, z, y: 0.1, vy: 0, kx: 0, kz: 0, hp: 100, alive: true, spawnProt: 0, inVeh: null, bleed: 0, follow: false, safe: false });
+  });
   for (const id of s.say || []) say(id);
+}
+const nearFree = (x, z) => { // voľné miesto mimo stien aj vozidiel (pri tanku na základni by preživší uviazli)
+  for (let d = 0; d < 12; d += 0.5) for (let a = 0; a < 8; a++) {
+    const px = x + Math.cos((a * Math.PI) / 4) * d, pz = z + Math.sin((a * Math.PI) / 4) * d;
+    if (!blockedAt(BOXES, px, pz, 0.45) && ![...vehicles.values()].some((v) => Math.hypot(v.x - px, v.z - pz) < v.r + 1.5)) return [px, pz];
+  }
+  return [x, z];
+};
+// preživší (počíta hostiteľ): čakajú, kým k nim príde hráč; potom idú za najbližším živým hráčom po mape ciest ako zombíci; v cieli ostanú stáť
+let npcField = null, npcFieldAt = 0;
+function updateNpc(n, dt) {
+  const s = curS(), T = s.goal === 'escort' && story.T[s.to];
+  let lead = null, bd = 1e9;
+  for (const e of ents.values()) if (e.team === 'A' && !e.isBot && e.alive) { const d = Math.hypot(e.x - n.x, e.z - n.z); if (d < bd) { bd = d; lead = e; } }
+  if (T && inR(n, T, s.r)) n.safe = true;
+  if (T && !n.follow && !n.safe && lead && bd < 6) { n.follow = true; story.prog = 1; }
+  const go = !n.safe && n.follow && lead && bd > 2.5 ? lead : null;
+  let mx = 0, mz = 0;
+  if (go) {
+    if (now > npcFieldAt) { // raz za sekundu; na rozdiel od zombíkov obchádzajú aj stojace vozidlá (tank pri základni)
+      npcFieldAt = now + 1;
+      const { n: N, half } = GRID, g = GRID.g.slice();
+      for (const v of vehicles.values()) if ((v.alive || isWreck(v)) && v.y < 4) {
+        const b = vehBox(v);
+        for (let i = Math.max(0, Math.floor(b.min[0] + half - 0.5)); i <= Math.min(N - 1, Math.floor(b.max[0] + half + 0.5)); i++) for (let j = Math.max(0, Math.floor(b.min[2] + half - 0.5)); j <= Math.min(N - 1, Math.floor(b.max[2] + half + 0.5)); j++) g[i * N + j] = 1;
+      }
+      npcField = flowField({ g, n: N, half }, [...ents.values()].filter((e) => e.team === 'A' && !e.isBot && e.alive).map((e) => [e.x, e.z]));
+    }
+    const st = bd < 6 && clearTo(n, go, 0.5) ? null : zStep(n, npcField), [wx, wz] = st || [go.x, go.z], dx = wx - n.x, dz = wz - n.z, d = Math.hypot(dx, dz) || 1;
+    mx = dx / d; mz = dz / d; n.yaw += clamp(angDiff(n.yaw, Math.atan2(-dx, -dz)), -8 * dt, 8 * dt);
+    if (now < (n.sideT || 0)) [mx, mz] = [0.4 * mx - n.side * mz, 0.4 * mz + n.side * mx]; // obchádza auto alebo barikádu bokom (mapa ciest ich nepozná)
+  }
+  const sp = bd > 8 ? 6 : 4.5, px = n.x, pz = n.z; // keď zaostane, pridá
+  n.vy = Math.max(n.vy - 22 * dt, -30);
+  moveBody(n, (mx * sp + n.kx) * dt, n.vy * dt, (mz * sp + n.kz) * dt, DYN); damp(n, dt);
+  n.moving = Math.hypot(n.x - px, n.z - pz) > 0.5 * dt;
+  if (go && !n.moving) { if ((n.stuck = (n.stuck || 0) + dt) > 0.6) { n.stuck = 0; n.side = Math.random() < 0.5 ? -1 : 1; n.sideT = now + 1; if (n.onGround) n.vy = 6; } } else n.stuck = 0;
 }
 // zombík príde z okolia mimo dohľadu: 30–75 m od najbližšieho živého hráča
 function spawnSpot(hs) {
   let best = null, bd = 1e9;
-  for (const p of [...MAP.zombieSpawns, ...MAP.spawns]) {
+  for (const p of [...(MAP.zombieSpawns || []), ...(MAP.open || []), ...MAP.spawns]) {
     const d = Math.min(...hs.map((e) => Math.hypot(e.x - p[0], e.z - p[1]))), k = d >= 30 && d <= 75 ? Math.random() * 10 : Math.abs(d - 50) + 20;
     if (k < bd) { bd = k; best = p; }
   }
@@ -2286,9 +2734,9 @@ function storyTick(dt, humans, zs) {
   const M = curM(), s = curS(), hs = humans.filter((e) => e.alive), duo = humans.length > 1, T = s.at && story.T[s.at];
   if (s.spawn && hs.length && now > story.next && zs.filter((e) => e.alive).length < s.spawn[1] * (duo ? 1.4 : 1)) {
     story.next = now + s.spawn[0] * (duo ? 0.75 : 1);
-    const e = zs.find((x) => !x.alive), p = spawnSpot(hs), boss = s.boss && !story.boss;
-    if (e && p) raise(e, boss ? 4 : M.kinds[(Math.random() * M.kinds.length) | 0], p[0] + rnd(-3, 3), p[1] + rnd(-3, 3), match.story + 1, duo);
-    if (e && p && boss) { story.boss = true; pop('⚠ BOSS', 'red'); sfx('sting'); send({ t: 'pop', s: '⚠ BOSS' }); }
+    const e = zs.find((x) => !x.alive), p = spawnSpot(hs);
+    if (s.boss && !story.boss) { if (titan(zs, bossSpot(hs), match.story + 1, duo)) story.boss = true; } // titan s družinou na voľnom priestranstve
+    else if (e && p) raise(e, M.kinds[(Math.random() * M.kinds.length) | 0], p[0] + rnd(-3, 3), p[1] + rnd(-3, 3), match.story + 1, duo);
   }
   let ok = false;
   if (s.goal === 'goto') ok = hs.length > 0 && (s.all ? hs.every((e) => inR(e, T, s.r)) : hs.some((e) => inR(e, T, s.r)));
@@ -2299,6 +2747,10 @@ function storyTick(dt, humans, zs) {
     if (c && !c.alive) { it.x = c.x; it.z = c.z; story.carrier = ''; } // nosič padol: vec ostane ležať
     if (!story.carrier) { const g = hs.find((e) => Math.hypot(e.x - it.x, e.z - it.z) < 1.8); if (g) { story.carrier = g.id; const t = '📦 ' + s.item.toUpperCase() + ' · ' + g.name; pop(t); send({ t: 'pop', s: t }); } }
     else ok = inR(c, story.T[s.to], s.r);
+  } else if (s.goal === 'escort') {
+    const N = [...ents.values()].filter((e) => e.npc && e.alive);
+    if (!N.length) { pop('☠ PREŽIVŠÍ PADLI', 'red'); send({ t: 'pop', s: '☠ PREŽIVŠÍ PADLI' }); endMatch(); return; } // nikoho neodviedli: misia zlyhala
+    ok = N.every((e) => e.safe);
   }
   if (!ok) return;
   if (story.step + 1 < M.steps.length) storyStep(story.step + 1);
@@ -2320,7 +2772,7 @@ function tickStory() { // u oboch: kde svieti cieľ a kde leží vec
   const on = match.story != null && state === 'play';
   objBeam.visible = itemMesh.visible = false;
   if (!on || story.done) return;
-  const s = curS(), it = story.item, T = s.goal === 'fetch' ? (story.carrier ? story.T[s.to] : it) : s.goal === 'kill' ? null : story.T[s.at];
+  const s = curS(), it = story.item, T = s.goal === 'fetch' ? (story.carrier ? story.T[s.to] : it) : s.goal === 'escort' ? story.T[story.prog ? s.to : s.from] : s.goal === 'kill' ? null : story.T[s.at];
   if (T) { objBeam.visible = true; objBeam.position.set(T.x, (T.y || 0) + 15, T.z); }
   if (it && !story.carrier) { itemMesh.visible = true; itemMesh.position.set(it.x, 0.28 + Math.sin(now * 3) * 0.06, it.z); itemMesh.rotation.y = now; }
 }
@@ -2330,6 +2782,7 @@ function storyText() { // riadok cieľa v HUD
   if (s.goal === 'kill') return `${s.text} · ${story.prog}/${s.n}`;
   if (s.goal === 'hold') return `${s.text} · ${Math.max(0, Math.ceil(s.t - story.prog))} s${me && !inR(me, story.T[s.at], s.r) ? ` · ${d(story.T[s.at])} m` : ''}`;
   if (s.goal === 'fetch') return story.carrier ? `${s.carry} · ${d(story.T[s.to])} m` : `${s.text} · ${d(story.item)} m`;
+  if (s.goal === 'escort') return `${story.prog ? s.carry : s.text} · ${[...ents.values()].filter((e) => e.npc && e.alive).length}/${s.who.length} · ${d(story.T[story.prog ? s.to : s.from])} m`;
   return `${s.text}${s.all ? ' (všetci)' : ''} · ${d(story.T[s.at])} m`;
 }
 
@@ -2541,6 +2994,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') ping();
   if (perkPick.length && 'JKL'.includes(e.code[3]) && e.code.length === 4) takePerk(perkPick['JKL'.indexOf(e.code[3])]);
   if (e.code === 'KeyR') reload(me);
+  if (e.code === 'Escape' && noLock) showPause(); // bez zámku myši Esc pauzu nevyvolá sám
   if (e.code === 'KeyQ') useStreak(0);
   if (e.code === 'KeyE') useStreak(1);
   if (/^Digit[1-7]$/.test(e.code)) { if (!me.alive) pickWeapon(WKEYS[+e.code[5] - 1]); else if (+e.code[5] <= 5) selectSlot(+e.code[5] - 1); }
@@ -2553,15 +3007,20 @@ addEventListener('keyup', (e) => {
 });
 canvas.addEventListener('mousedown', (e) => {
   if (state !== 'play' || TOUCH) return;
-  if (document.pointerLockElement !== canvas) { lockMouse(); return; }
+  if (!noLock && document.pointerLockElement !== canvas) { lockMouse(); return; }
   if (e.button === 0) input.fire = true;
   if (e.button === 2) input.ads = true;
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if (e.button === 2) input.ads = false; });
-addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) look(e.movementX, e.movementY, 0.0022); });
-document.addEventListener('pointerlockchange', () => { if (!TOUCH && document.pointerLockElement !== canvas && state === 'play' && !bagOpen) showPause(); });
-document.addEventListener('pointerlockerror', () => { if (state === 'play') showPause(); });
-function lockMouse() { if (!TOUCH) canvas.requestPointerLock?.()?.catch?.(() => {}); }
+addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas || (noLock && state === 'play' && !paused && !bagOpen)) look(e.movementX, e.movementY, 0.0022); });
+// niektoré prehliadače (okno v aplikácii, vložená stránka) myš nezamknú ani po kliknutí: vtedy sa hrá bez zámku, inak by sa pauza vracala dookola
+let noLock = false, resumeT = -1e9;
+document.addEventListener('pointerlockchange', () => { if (!TOUCH && !noLock && document.pointerLockElement !== canvas && state === 'play' && !bagOpen) showPause(); });
+document.addEventListener('pointerlockerror', () => {
+  if (performance.now() - resumeT < 1500) { noLock = true; toast('Myš sa tu nedá zamknúť: mier pohybom myši, Esc = pauza'); } // zlyhalo aj po kliknutí
+  else if (state === 'play') showPause(); // napr. po načítaní mapy bez kliknutia: stačí kliknúť POKRAČOVAŤ
+});
+function lockMouse() { if (!TOUCH && !noLock) canvas.requestPointerLock?.()?.catch?.(() => {}); }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   Object.assign(input, { fwd: 0, str: 0, fire: false, sprint: false, up: false, down: false, alt: false });
@@ -2572,12 +3031,12 @@ document.addEventListener('visibilitychange', () => {
 // tlačidlá na mobile sa menia podľa toho, v čom sedíš
 function setControls() {
   const t = myVeh()?.type;
-  $('bFire').textContent = $('bFireL').textContent = t === 'car' ? 'TRÚB' : t === 'tank' ? 'KANÓN' : 'PAĽ';
+  $('bFire').textContent = $('bFireL').textContent = t === 'car' ? 'TRÚB' : t === 'tank' ? 'KANÓN' : t === 'bomber' ? 'BOMBA' : 'PAĽ';
   $('bAds').textContent = t === 'heli' ? 'DOLE' : 'MIER';
-  $('bJump').textContent = t === 'heli' ? 'HORE' : t === 'car' ? 'BRZDA' : 'SKOK';
+  $('bJump').textContent = t === 'heli' ? 'HORE' : t === 'car' ? 'BRZDA' : WING.has(t) ? 'SVETLICE' : 'SKOK';
   $('bRel').textContent = t ? 'RAKETA' : 'NABI';
   $('bAds').classList.toggle('hidden', t === 'car');
-  $('bJump').classList.toggle('hidden', !!t && t !== 'heli' && t !== 'car');
+  $('bJump').classList.toggle('hidden', !!t && t !== 'heli' && t !== 'car' && !WING.has(t));
   $('bCrouch').classList.toggle('hidden', !!t); $('bCrouch').classList.toggle('on', !!me?.crouch && !t);
   if (t && me) me.crouch = false;
   $('bRel').classList.toggle('hidden', !!t && !VT[t].alt);
@@ -2622,7 +3081,8 @@ function updateMe(dt) {
   if (has('mdma')) me.hp = Math.min(100, me.hp + 12 * dt);
   if (perk.regen) me.hp = Math.min(100, me.hp + perk.regen * dt);
   if (match.mode === 'zombie' && !hintHouse && MAP.houses?.some(([a, c, e, f]) => me.x > a && me.x < e && me.z > c && me.z < f)) { hintHouse = true; pop('🏠 ÚKRYT · dvere zatarasíš barikádou z 🎒'); }
-  const speed = (now < (me.grabT || 0) ? 0.5 : 1) * perk.spd * (sprint ? 7.8 * (has('energ') ? 1.3 : 1) : 5.6 - adsT * 2.4) * w.spd * (has('piko') ? 1.45 : 1) * (has('trava') ? 0.85 : 1) * (me.crouch ? 0.5 : 1), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
+  const speed = (now < (me.grabT || 0) ? 0.5 : 1) * perk.spd * (sprint ? 7.8 * (has('energ') ? 1.3 : 1) : 5.6 - adsT * 2.4) * w.spd * (has('piko') ? 1.45 : 1) * (has('trava') ? 0.85 : 1) * (me.crouch ? 0.5 : 1)
+    * (onLand(MAP.id, me.x, me.z) ? 1 : 0.45), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw); // v mori sa pláva pomaly
   const vx = (-sy * f + cy * s) * speed, vz = (-cy * f - sy * s) * speed;
   if (input.jump) { if (me.onGround) me.vy = has('energ') ? 10 : 7.6; input.jump = false; }
   me.vy = Math.max(me.vy - 22 * dt, -40);
@@ -2671,24 +3131,27 @@ function hurtFx(att) {
 async function startMatch() {
   clearEnts(); clearStrikes(); clearProjs(); clearBarrs(); resetBreaks(); hideEvac(); sayStop();
   const st = storyPick != null ? CAMPAIGN[storyPick] : null; // misia príbehu = horda na sídlisku s cieľmi namiesto vĺn, bez botov
-  Object.assign(match, { mode: st || MAPS[cfg.map].zombie ? 'zombie' : cfg.mode, limit: cfg.limit, diff: cfg.diff, map: st ? st.map : cfg.map, weather: st ? st.weather : cfg.weather, story: st ? storyPick : null });
+  Object.assign(match, { mode: st || MAPS[cfg.map].zombie ? 'zombie' : cfg.mode, limit: cfg.limit, diff: cfg.diff, map: st ? st.map : cfg.map, weather: st ? st.weather : cfg.weather, story: st ? storyPick : null, ff: !!cfg.ff });
   if (match.mode === 'gun') match.limit = GG.length;
   await loadMap(match.map);
   applyWeather(match.weather);
   match.map = MAP.id;
-  if (!MAP.zombie && match.mode === 'zombie' && match.story == null) match.mode = 'coop'; // horda mimo sídliska len v príbehu
   makeVehicles();
   const zm = match.mode === 'zombie', co = match.mode === 'coop' || zm;
   Object.assign(Z, { wave: 0, toSpawn: 0, next: 0, breakUntil: now + 12, on: false, fieldAt: 0, won: false, evac: 0, evacEnd: 0 });
   if (zm) for (let i = 0; i < ZN; i++) addEnt({ id: 'z' + i, name: 'Zombík', team: 'Z', color: ZK[0][5], isZombie: true, respawnAt: Infinity });
-  me = addEnt({ id: 'h', name: myName(), team: co ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon });
-  if (role === 'host' && guestName !== null) addEnt({ id: 'g', name: guestName, team: co ? 'A' : 'g', color: 0xe8482f });
+  const tdm = match.mode === 'tdm', gT = tdm ? (cfg.vs ? 'B' : 'A') : co ? 'A' : 'g'; // tímy: švagor s tebou alebo proti tebe
+  me = addEnt({ id: 'h', name: myName(), team: co || tdm ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon });
+  if (role === 'host' && guestName !== null) addEnt({ id: 'g', name: guestName, team: gT, color: gT === 'A' && tdm ? 0x2fb4f6 : 0xe8482f });
   for (let i = 0; i < (st ? 0 : cfg.bots); i++) {
-    addEnt({ id: 'b' + i, name: BOT_NAMES[i] + ' 🤖', team: zm ? 'A' : co ? 'B' : 'b' + i, color: BOT_COL[i], isBot: true, weapon: ['ak47', 'm16', 'mp5'][i % 3] });
+    const n = (t) => [...ents.values()].filter((e) => e.team === t).length, bt = tdm ? (n('A') <= n('B') ? 'A' : 'B') : zm ? 'A' : co ? 'B' : 'b' + i; // tímy: bot do menšieho tímu
+    addEnt({ id: 'b' + i, name: BOT_NAMES[i] + ' 🤖', team: bt, color: tdm ? (bt === 'A' ? 0x3d6fd6 : 0xc94133) : BOT_COL[i], isBot: true, weapon: ['ak47', 'm16', 'mp5'][i % 3] });
   }
+  const esc = st?.steps.find((s) => s.goal === 'escort'); // preživší na odvedenie: čakajú mŕtvi, kým ich krok misie neoživí
+  if (esc) esc.who.forEach((nm, i) => addEnt({ id: 'n' + i, name: nm, team: 'A', color: nm === 'Lukáč' ? 0x55703a : 0x8c7a62, isBot: true, npc: true, respawnAt: Infinity }));
   if (match.mode === 'gun') for (const e of ents.values()) e.weapon = GG[0];
-  for (const e of ents.values()) if (e.id !== 'g' && !e.isZombie) spawn(e);
-  timeLeft = MATCH_TIME;
+  for (const e of ents.values()) if (e.id !== 'g' && !e.isZombie && !e.npc) spawn(e);
+  timeLeft = MAP.half > 300 ? MATCH_TIME * 2 : MATCH_TIME; // na obrovskej mape dlhší zápas
   sendStart();
   if (st) storyBegin();
   enterPlay();
@@ -2752,7 +3215,7 @@ function showIntro(title = 'SÍDLISKO', sub = INTRO[weather] || INTRO.day) { // 
 const teamKills = () => { let a = 0, b = 0; for (const e of ents.values()) e.team === 'A' ? (a += e.kills) : (b += e.kills); return [a, b]; };
 function checkEnd() {
   if (role === 'guest' || state !== 'play' || match.mode === 'zombie') return;
-  if (match.mode === 'coop') { const [a, b] = teamKills(); if (Math.max(a, b) >= match.limit * 2) endMatch(); }
+  if (match.mode === 'coop' || match.mode === 'tdm') { const [a, b] = teamKills(); if (Math.max(a, b) >= match.limit * 2) endMatch(); }
   else if ([...ents.values()].some((e) => e.kills >= match.limit)) endMatch();
 }
 function endMatch() {
@@ -2767,18 +3230,19 @@ function showEnd() {
   document.exitPointerLock?.();
   Object.assign(input, { fire: false, ads: false });
   $('death').classList.add('hidden');
-  const list = [...ents.values()].filter((e) => !e.isZombie).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), st = match.story != null ? CAMPAIGN[match.story] : null;
+  const list = [...ents.values()].filter((e) => !e.isZombie && !e.npc).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), st = match.story != null ? CAMPAIGN[match.story] : null;
   const last = st && match.story + 1 >= CAMPAIGN.length, chEnd = st && CAMPAIGN[match.story + 1]?.chapter !== st.chapter; // posledná misia kapitoly
   if (st) $('endT').textContent = Z.won ? (chEnd ? `🏁 KAPITOLA ${st.chapter} DOKONČENÁ` : `✅ ${st.name.toUpperCase()} · SPLNENÉ`) : `☠ ${st.name.toUpperCase()} · ZLYHANIE`;
-  else if (match.mode === 'zombie') $('endT').textContent = Z.won ? `🏆 UBRÁNILI STE SÍDLISKO! (${WAVES} vĺn)` : `🧟 HORDA VÁS DOSTALA · vlna ${Z.wave}`;
+  else if (match.mode === 'zombie') $('endT').textContent = Z.won ? `🏆 PREŽILI STE VŠETKÝCH ${WAVES} VĹN!` : `🧟 HORDA VÁS DOSTALA · vlna ${Z.wave}/${WAVES}`;
   else if (match.mode === 'coop') { const [a, b] = teamKills(); $('endT').textContent = a >= b ? `VÍŤAZSTVO ŠVAGROV! ${a}:${b}` : `BOTI VYHRALI ${b}:${a}`; }
+  else if (match.mode === 'tdm') { const [a, b] = teamKills(); $('endT').textContent = a === b ? `REMÍZA ${a}:${b}` : `${a > b ? '🔵 MODRÍ' : '🔴 ČERVENÍ'} VYHRALI ${Math.max(a, b)}:${Math.min(a, b)}`; }
   else $('endT').textContent = list[0] === me ? '🏆 VÍŤAZSTVO!' : `🏆 ${list[0]?.name || ''}`;
   $('endTab').innerHTML = '<tr><th>Hráč</th><th class="n">Zabitia</th><th class="n">Smrti</th></tr>' +
     list.map((e) => `<tr class="${e === me ? 'me' : ''}"><td>${esc(e.name)}</td><td class="n">${e.kills}</td><td class="n">${e.deaths}</td></tr>`).join('');
   $('bAgain').classList.toggle('hidden', role === 'guest');
   $('bAgain').textContent = st ? (Z.won && !last ? 'ĎALŠIA MISIA' : 'ZNOVA') : 'ODVETA';
   if (first) { // XP za zápas: výhra 50, účasť 10, proti horde 10 za vlnu, misia 100 (zlyhanie 20)
-    const zm = match.mode === 'zombie', win = zm ? Z.won : match.mode === 'coop' ? (([a, b]) => (me?.team === 'A' ? a >= b : b > a))(teamKills()) : list[0] === me;
+    const zm = match.mode === 'zombie', win = zm ? Z.won : match.mode === 'coop' || match.mode === 'tdm' ? (([a, b]) => (me?.team === 'A' ? a >= b : b > a))(teamKills()) : list[0] === me;
     addXp(st ? (win ? 100 : 20) : (win ? 50 : 10) + (zm ? Z.wave * 10 : 0));
     if (st && win) localStorage.setItem('svagor_story', Math.max(storyOpen(), match.story + 2)); // odomkne ďalšiu misiu
     if (dailyKeep && win && localStorage.getItem('svagor_daily') !== today()) { localStorage.setItem('svagor_daily', today()); addXp(100); pop('📅 DENNÁ VÝZVA SPLNENÁ · +100 XP'); }
@@ -2881,11 +3345,11 @@ function leave() {
   renderRank();
   show('menu');
 }
-const vehPack = (v) => [v.id, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.tur), r2(v.tup), Math.round(v.hp), v.alive ? 1 : 0, r2(v.speed), v.blood || 0];
+const vehPack = (v) => [v.id, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.tur), r2(v.tup), Math.round(v.hp), v.alive ? 1 : 0, r2(v.speed), v.blood || 0, v.falling ? 1 : 0, v.flares | 0];
 function vehUnpack(v, a, snap) {
   [, v.nx, v.ny, v.nz, v.nyaw, v.npitch, v.nroll, v.ntur, v.ntup, v.hp] = a;
   const alive = !!a[10];
-  v.speed = a[11]; v.blood = a[12] | 0;
+  v.speed = a[11]; v.blood = a[12] | 0; v.falling = !!a[13]; v.flares = a[14] ?? v.flares;
   if (snap || v.fresh || (alive && !v.alive)) { v.x = v.nx; v.y = v.ny; v.z = v.nz; v.yaw = v.nyaw; v.pitch = v.npitch; v.roll = v.nroll; v.tur = v.ntur; v.tup = v.ntup; v.fresh = false; }
   v.alive = alive;
 }
@@ -2903,7 +3367,7 @@ function onMsg(m) {
       if (role !== 'host') return;
       guestName = String(m.name || 'Švagor').slice(0, 12);
       if (state === 'play') {
-        if (!ents.has('g')) addEnt({ id: 'g', name: guestName, team: match.mode === 'coop' ? 'A' : 'g', color: 0xe8482f });
+        if (!ents.has('g')) addEnt({ id: 'g', name: guestName, team: match.mode === 'coop' ? 'A' : match.mode === 'tdm' ? (cfg.vs ? 'B' : 'A') : 'g', color: 0xe8482f });
         sendStart();
         feed(`➕ <span class="fa">${esc(guestName)}</span>`);
       } else if (state === 'lobby') $('lobS').innerHTML = `✅ Švagor je tu: <b>${esc(guestName)}</b> – stlač ŠTART`;
@@ -2954,9 +3418,10 @@ function onMsg(m) {
     case 'exit': if (role === 'host' && v?.driver === 'g') { if (Array.isArray(m.s)) vehUnpack(v, m.s, true); setDriver(v, null); } break;
     case 'veh': if (role === 'guest' && v) onDriver(v, m.d); break;
     case 'vh': if (v && simV(v)) applyVehHit(v, clamp(+m.d || 0, 0, 2000), m.by, m.w, !!m.x); break;
-    case 'vd': if (role === 'host' && v) vehDead(v); break;
+    case 'vd': if (role === 'host' && v) vehDead(v, typeof m.by === 'string' ? m.by : null); break;
+    case 'fl': if (v) dropFlares(v, false); break;
     case 'boom': if (Array.isArray(m.p)) doBoom(+m.p[0], +m.p[1], +m.p[2], clamp(+m.r || 0, 0, 12), clamp(+m.d || 0, 0, 400), m.by, m.w, false); break;
-    case 'p': if (Array.isArray(m.a) && Array.isArray(m.d)) launch(m.k, m.a, m.d, m.by, m.v, false); break;
+    case 'p': if (Array.isArray(m.a) && Array.isArray(m.d)) launch(m.k, m.a, m.d, m.by, m.v, false, typeof m.tg === 'string' ? m.tg : null); break;
     case 'bar': addBarr(String(m.id).slice(0, 8), m.a); break;
     case 'barx': if (role === 'guest') removeBarr(m.id); break;
     case 'brk': if (canBreak(BOXES[m.i])) breakBox(BOXES[m.i], false); break;
@@ -2978,7 +3443,7 @@ function netTick(dt) {
 // ---------- HUD ----------
 const txt = {};
 function setText(id, v) { if (txt[id] !== v) { txt[id] = v; $(id).textContent = v; } }
-function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id); }
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id); if (id === 'menu') renderMenu(); }
 let toastT;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
 function pop(text, cls = '') {
@@ -3023,11 +3488,16 @@ function refreshCfgInputs() {
 
 const mctx = $('mini').getContext('2d');
 function drawMini() {
-  const S = 236, v = myVeh(), sc = v ? (v.type === 'jet' || v.type === 'heli' ? 1.1 : 2.2) : 3.2, R = S / 2 / sc + 12;
+  const S = 236, v = myVeh(), sc = v ? (AIR.has(v.type) ? (v.type === 'heli' ? 1.1 : 0.55) : 2.2) : 3.2, R = S / 2 / sc + 12;
   mctx.clearRect(0, 0, S, S);
   mctx.save();
   mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); mctx.clip();
   mctx.translate(S / 2, S / 2); mctx.rotate(me.yaw); mctx.scale(sc, sc); mctx.translate(-me.x, -me.z);
+  if (ISLANDS[MAP.id]) { // ostrovy: more modré, súš piesková
+    mctx.fillStyle = 'rgba(40,120,170,.55)'; mctx.fillRect(me.x - R, me.z - R, 2 * R, 2 * R);
+    mctx.fillStyle = 'rgba(214,190,130,.6)';
+    for (const [cx, cz, rx, rz] of ISLANDS[MAP.id]) { mctx.beginPath(); mctx.ellipse(cx, cz, rx, rz, 0, 0, Math.PI * 2); mctx.fill(); }
+  }
   mctx.fillStyle = 'rgba(255,255,255,.28)';
   for (const [x, z, w, d] of MINI) if (x < me.x + R && x + w > me.x - R && z < me.z + R && z + d > me.z - R) mctx.fillRect(x, z, w, d);
   for (const o of vehicles.values()) {
@@ -3050,14 +3520,20 @@ function drawMini() {
   mctx.fillStyle = '#ffd23a';
   mctx.beginPath(); mctx.moveTo(S / 2, S / 2 - 10); mctx.lineTo(S / 2 + 7, S / 2 + 7); mctx.lineTo(S / 2 - 7, S / 2 + 7); mctx.closePath(); mctx.fill();
 }
+let lockV = null, warnT = 0;
 function hud(dt) {
   if (!me || (state !== 'play' && state !== 'end')) return;
   const w = W[me.weapon], v = myVeh();
+  const lk = v?.type === 'jet' && v.alive && me.alive ? lockTarget(v, me, dirOf(me.yaw, me.pitch)) : null, inc = !!v && incoming(v);
+  if (lk && lk !== lockV) sfx('lock', 0.5); // nový cieľ zameraný
+  lockV = lk;
+  if (inc && now > warnT) { warnT = now + 0.35; sfx('warn', 0.55); } // raketa letí na teba
+  $('cross').classList.toggle('lock', !!lk);
   if (v) {
     const T = VT[v.type], kmh = `${Math.round(Math.abs(v.speed) * 3.6)} km/h`;
     setText('am', v.type === 'heli' ? `${Math.round(v.y)} m` : kmh);
     setText('amx', '');
-    setText('wn', T.n + (v.type === 'jet' ? ` · výška ${Math.round(v.y)} m` : '') + (VW[T.w] ? ` · ${VW[T.w].n}${now < v.next && T.w === 'cannon' ? ' (nabíja)' : ''}` : '') + (T.alt ? ' + ' + VW[T.alt].n : ''));
+    setText('wn', (inc ? '⚠ RAKETA! ' : '') + T.n + (WING.has(v.type) ? ` · výška ${Math.round(v.y)} m · ${Math.round(v.speed * 3.6)} km/h` : '') + (VW[T.w] ? ` · ${VW[T.w].n}${now < v.next && T.w === 'cannon' ? ' (nabíja)' : ''}` : '') + (T.alt ? ' + ' + VW[T.alt].n : '') + (AIR.has(v.type) ? ` · svetlice ${v.flares | 0}` : '') + (lk ? ' · 🔒 ZAMERANÉ' : ''));
     $('hpb').style.width = Math.max(0, (v.hp / T.hp) * 100) + '%';
   } else {
     setText('am', me.weapon === 'knife' ? '—' : me.weapon === 'grenade' ? String(me.nades) : me.weapon === 'rpg' ? String(me.rockets) : me.reloadEnd ? '…' : String(me.ammo));
@@ -3093,6 +3569,7 @@ function hud(dt) {
     setText('sc', `VLNA ${Z.wave}/${WAVES}  ·  🧟 ${Z.left}  ·  💰 ${cash}`);
   }
   else if (match.mode === 'coop') { const [a, b] = teamKills(); setText('sc', `ŠVAGRI ${a} : ${b} BOTI`); }
+  else if (match.mode === 'tdm') { const [a, b] = teamKills(); setText('sc', `🔵 MODRÍ ${a} : ${b} ČERVENÍ 🔴${me?.team === 'B' ? ' · si červený' : ''}`); }
   else {
     let lead = null;
     for (const e of ents.values()) if (e !== me && (!lead || e.kills > lead.kills)) lead = e;
@@ -3102,7 +3579,7 @@ function hud(dt) {
   if (match.story != null) setText('timer', storyText());
   else if (match.mode === 'zombie' && Z.evac > 0) { const [ex, ez] = evacSpot(); setText('timer', `🚁 evakuácia ${Z.evac} s · vrtuľník ${Math.round(Math.hypot(me.x - ex, me.z - ez))} m`); }
   else if (match.mode === 'zombie') setText('timer', Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : 'horda ide od Orkucian');
-  else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' ? match.limit * 2 : match.limit} zabití`);
+  else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' || match.mode === 'tdm' ? match.limit * 2 : match.limit} zabití`);
   $('uavon').classList.toggle('hidden', now >= uavUntil);
   if ((miniN = (miniN + 1) % 3) === 0) drawMini(); // minimapa stačí 20× za sekundu
 }
@@ -3177,20 +3654,27 @@ function zombieAnim(e, v, dt) {
 }
 function animVehicles(dt) {
   for (const v of vehicles.values()) {
-    const V = v.view;
-    const wreck = isWreck(v);
-    if (V.wreck !== wreck) { V.wreck = wreck; V.g.traverse((o) => { if (o.material === vcMat || o.material === wreckMat) o.material = wreck ? wreckMat : vcMat; }); if (V.glow) V.glow.visible = !wreck; }
-    V.g.visible = (v.alive || wreck) && Math.abs(v.x - camera.position.x) + Math.abs(v.z - camera.position.z) < scene.fog.far * 1.6;
+    const V = v.view, dead = !v.alive, wreck = isWreck(v), air = AIR.has(v.type);
+    if (V.wreck !== dead) { V.wreck = dead; V.g.traverse((o) => { if (o.material === vcMat || o.material === wreckMat) o.material = dead ? wreckMat : vcMat; }); if (V.glow) V.glow.visible = !dead; }
+    V.g.visible = (v.alive || wreck || v.falling) && v.y > -10 && Math.abs(v.x - camera.position.x) + Math.abs(v.z - camera.position.z) < scene.fog.far * 1.6;
     if (wreck && V.g.visible && Math.random() < dt * 5) burst([v.x, v.y + v.h, v.z], 0x222222, 1, 1, 0.9, 1.6, -1.5, 2.5);
-    if (!v.alive) continue;
+    if (air && (v.alive || v.falling) && V.g.visible) airFx(v, dt);
+    if (!v.alive && !v.falling) continue;
     V.g.position.set(v.x, v.y, v.z);
     V.g.rotation.set(v.pitch, v.yaw, v.roll);
+    if (!v.alive) continue;
+    if (V.gear) { const k = lerp(V.gear.scale.y, v.y < 9 || v.onGround ? 1 : 0.04, Math.min(1, dt * 2.5)); V.gear.scale.y = k; V.gear.visible = k > 0.06; } // podvozok sa zasúva
+    if (WING.has(v.type) && v.speed > 40 && v.driver !== me?.id && now > (v.byT || 0)) { // prelet okolo hráča
+      const dd = Math.hypot(v.x - camera.position.x, v.y - camera.position.y, v.z - camera.position.z);
+      if (dd < 70) { v.byT = now + 5; sfx('jet', clamp(1.1 - dd / 70, 0.15, 0.9)); }
+    }
     if (V.turret) { V.turret.rotation.y = v.tur - v.yaw; V.barrel.rotation.x = v.tup; }
     if (V.wheels) for (const w of V.wheels) w.rotation.y += (v.speed * dt) / 0.38;
     if (V.blood) V.blood.forEach((m, i) => { m.visible = (v.blood || 0) > i; });
     if (V.rotor) { v.rot += dt * (v.driver || v.y > 0.3 ? 28 : 2); V.rotor.rotation.y = v.rot; V.trotor.rotation.x = v.rot * 1.4; }
-    if (V.glow) V.glow.scale.z = 1 + v.speed / 20;
-    if (v.hp < VT[v.type].hp * 0.35 && Math.random() < dt * 10) burst([v.x, v.y + v.h, v.z], 0x333333, 1, 1, 0.9, 1.4, -1.5, 2.5);
+    if (V.props) { v.rot += dt * (v.driver || v.speed > 1 ? 40 : 1.5); for (const p of V.props) p.rotation.z = v.rot; } // vrtule lietadiel
+    if (V.glow) V.glow.scale.z = (1 + v.speed / 20) * (0.85 + Math.random() * 0.3); // plameň z dýzy bliká
+    if (!air && v.hp < VT[v.type].hp * 0.35 && Math.random() < dt * 10) burst([v.x, v.y + v.h, v.z], 0x333333, 1, 1, 0.9, 1.4, -1.5, 2.5);
   }
 }
 let camCr = 0;
@@ -3274,13 +3758,15 @@ function update(dt) {
       v.tur += angDiff(v.tur, v.ntur) * k; v.tup += (v.ntup - v.tup) * k;
       continue;
     }
-    if (!v.alive) { if (role !== 'guest' && v.respawnAt && now >= v.respawnAt) resetVeh(v); continue; }
-    if (ents.get(v.driver)?.isBot) continue; // auto s botom riadi updateBot (botDrive)
+    if (!v.alive) { if (v.fall) fallVeh(v, dt); if (role !== 'guest' && v.respawnAt && now >= v.respawnAt) resetVeh(v); continue; }
+    if (ents.get(v.driver)?.isBot) continue; // vozidlo s botom riadi updateBot (botDrive, botFly)
     driveVeh(v, dt, !(me && v.driver === me.id));
+    sinkCheck(v, dt);
   }
   for (const e of ents.values()) {
     if (owns(e)) {
-      if (e.isBot) { if (e.alive) updateBot(e, dt); else if (now >= e.respawnAt) spawn(e); }
+      if (e.npc) { if (e.alive) updateNpc(e, dt); } // preživší v príbehu sa neoživujú
+      else if (e.isBot) { if (e.alive) updateBot(e, dt); else if (now >= e.respawnAt) spawn(e); }
       if (e.isZombie) { if (e.alive) updateZombie(e, dt); continue; }
       if (e.reloadEnd && now >= e.reloadEnd) { e.ammo = W[e.weapon].mag; e.reloadEnd = 0; }
       // shortcut: krvácanie nezabije (zastaví sa na 1 živote), aby nebolo treba pripisovať zabitie útočníkovi
@@ -3316,6 +3802,7 @@ function frame(t) {
   update(dt);
   animEnts(dt);
   animVehicles(dt);
+  if (!paused) tickAirFx(dt);
   updateCamera(dt);
   tickHorror(dt);
   tickStory(); tickSay(); music?.mood(musicMood());
@@ -3335,10 +3822,28 @@ function frame(t) {
 
 // ---------- menu ----------
 renderRank();
-{
-  const opt = (ep) => Object.entries(MAPS).filter(([, m]) => m.ep === ep && !m.hidden).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
-  $('mapSel').innerHTML = `<optgroup label="Klasické">${opt(undefined)}</optgroup><optgroup label="Epizóda Sabinov">${opt('Sabinov')}</optgroup>`;
+// režim sa vyberá dlaždicou; pod ním sú len mapy a voľby, ktoré k režimu patria (sídlisko so zombíkmi len pre hordu)
+function renderMenu() {
+  const maps = Object.keys(MAPS).filter((k) => !MAPS[k].hidden && (cfg.mode === 'zombie' || !MAPS[k].zombie)).sort((a, b) => (cfg.mode === 'zombie' ? !!MAPS[b].zombie - !!MAPS[a].zombie : 0));
+  if (!maps.includes(cfg.map)) { cfg.map = maps[0]; saveCfg(); }
+  for (const b of document.querySelectorAll('#modes .mode')) b.classList.toggle('sel', b.dataset.mode === cfg.mode);
+  $('mapChips').innerHTML = maps.map((k) => `<button class="chip${k === cfg.map ? ' sel' : ''}" data-map="${k}" aria-pressed="${k === cfg.map}" title="${esc(MAPS[k].name)}">${esc(MAPS[k].short || MAPS[k].name)}</button>`).join('');
+  for (const el of document.querySelectorAll('.fields [data-modes]')) el.classList.toggle('hidden', !el.dataset.modes.split(' ').includes(cfg.mode));
+  $('botsL').textContent = cfg.mode === 'zombie' ? 'Spojenci' : 'Boti'; // v horde sú boti na tvojej strane
+  refreshCfgInputs();
 }
+function pickMenu(mode, map) { // nový režim alebo mapa; náhľad mapy v pozadí sa načíta len pri zmene
+  const was = cfg.map;
+  if (mode) { cfg.mode = mode; if (mode === 'zombie') cfg.map = Object.keys(MAPS).find((k) => MAPS[k].zombie) || cfg.map; }
+  if (map) cfg.map = map;
+  saveCfg(); renderMenu();
+  if (cfg.map !== was) loadMap(cfg.map).then(() => applyWeather(cfg.weather));
+}
+$('modes').onclick = (e) => { const b = e.target.closest('.mode'); if (b && b.dataset.mode !== 'story') pickMenu(b.dataset.mode); }; // príbeh otvára vlastnú obrazovku (bStory)
+$('mapChips').onclick = (e) => { const c = e.target.closest('.chip'); if (c) pickMenu(null, c.dataset.map); };
+$('bSet').onclick = () => show('settings');
+$('bSetBack').onclick = () => show('menu');
+renderMenu();
 document.addEventListener('click', (e) => { const b = e.target.closest?.('.wbtn'); if (b) pickWeapon(b.dataset.w); const i = e.target.closest?.('.ibtn'); if (i) { if (i.dataset.p) takePerk(i.dataset.p); else if (i.dataset.s) buy(i.dataset.s); else useItem(i.dataset.i); } if (e.target.id === 'bagX') toggleBag(false); });
 document.addEventListener('change', (e) => {
   const el = e.target, k = el.dataset?.cfg;
@@ -3361,7 +3866,8 @@ $('helpText').innerHTML = TOUCH
   ? 'Ľavý palec = chôdza (ďaleko dopredu = šprint), pravý = mierenie. PAĽ sa dá aj ťahať. Pri vozidle sa ukáže NASTÚPIŤ. Vo vrtuľníku HORE/DOLE, v aute BRZDA. 📍 označí miesto švagrovi. Séria 3 = UAV, séria 5 = nálet.'
   : 'WASD pohyb, Shift šprint, myš mierenie, ľavé tlačidlo strieľať, pravé mieriť, Medzerník skok, R nabiť, F nastúpiť/vystúpiť, X rakety, vo vrtuľníku Medzerník/C hore/dole, Q = UAV, E = nálet.';
 const urlCode = new URLSearchParams(location.search).get('r');
-if (urlCode && /^\d{4}$/.test(urlCode)) { $('code').value = urlCode; $('bJoin').classList.add('hot'); $('bHost').classList.remove('hot'); }
+if (new URLSearchParams(location.search).has('vsetko')) localStorage.setItem('svagor_story', CAMPAIGN.length); // na testovanie: odkaz s ?vsetko odomkne všetky misie príbehu
+if (urlCode && /^\d{4}$/.test(urlCode)) { $('code').value = urlCode; $('bJoin').classList.add('hot'); $('bSolo').classList.remove('hot'); }
 loadMap(cfg.map).then(() => applyWeather(cfg.weather));
 requestAnimationFrame(frame);
 
@@ -3385,7 +3891,7 @@ $('bDaily').onclick = () => { // pravidlá dňa dočasne prepíšu nastavenia, l
   Object.assign(cfg, { map: 'mesto', mode: 'ffa', weather: 'day', diff: 1, bots: 5 }, dailyOf()[1]);
   role = 'solo'; startMatch();
 };
-$('tutX').onclick = () => { $('tut').classList.add('hidden'); paused = false; lockMouse(); };
+$('tutX').onclick = () => { $('tut').classList.add('hidden'); paused = false; resumeT = performance.now(); lockMouse(); };
 $('tutT').innerHTML = (TOUCH
   ? ['👈 Ľavý palec: chôdza, ďaleko dopredu = šprint', '👉 Pravý palec: mierenie, PAĽ strieľa (dá sa pri tom ťahať)', 'MIER priblíži, ČUP spresní streľbu; zo šprintu a vo vzduchu sa strieľa zle', '1–5: puška, revolver, nôž, granát, raketomet', '🎒 batoh a obchod · 📍 označí miesto švagrovi', 'Pri vozidle sa ukáže NASTÚPIŤ, v aute BRZDA = ručná brzda']
   : ['WASD chôdza, Shift šprint, myš mierenie, pravé tlačidlo priblíži', 'C čupnúť (presnejšia streľba), Medzerník skok, R nabiť', '1–5: puška, revolver, nôž, granát, raketomet', 'B batoh a obchod · G označí miesto švagrovi', 'F nastúpiť do vozidla, v aute Medzerník = ručná brzda']
@@ -3458,13 +3964,13 @@ $('bStart').onclick = () => { if (role === 'host') startMatch(); };
 $('bBack').onclick = leave;
 $('bShare').onclick = async () => {
   if (!roomCode) return;
-  const url = location.origin + location.pathname + '?r=' + roomCode, text = `Poď si zastrieľať Švagor Strike! Kód: ${roomCode}`;
+  const url = location.origin + location.pathname + '?r=' + roomCode, text = `Poď si zahrať Call of Švagor! Kód: ${roomCode}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Švagor Strike', text, url });
+    if (navigator.share) await navigator.share({ title: 'Call of Švagor', text, url });
     else { await navigator.clipboard.writeText(`${text} ${url}`); toast('Odkaz skopírovaný'); }
   } catch {}
 };
-$('bResume').onclick = () => { paused = false; show(null); lockMouse(); };
+$('bResume').onclick = () => { paused = false; show(null); resumeT = performance.now(); lockMouse(); };
 $('bQuit').onclick = leave;
 $('bAgain').onclick = () => { // v príbehu: po výhre ďalšia misia, inak tá istá znova
   if (role === 'guest') return;
@@ -3476,7 +3982,7 @@ $('bEndMenu').onclick = leave;
 window.gameReady = true;
 // na ladenie z konzoly prehliadača
 window.__game = {
-  scene, buy, barrs, applyWeather, story, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
+  scene, buy, barrs, applyWeather, story, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
   bench(n = 60) { // priemerné ms na snímku podľa časti + počet vykreslení
     const t = {}, tm = (k, f) => { const a = performance.now(); f(); t[k] = (t[k] || 0) + performance.now() - a; };
     for (let i = 0; i < n; i++) {
@@ -3491,5 +3997,5 @@ window.__game = {
   },
   ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
-  get code() { return roomCode; }, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; },
+  get code() { return roomCode; }, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh,
 };

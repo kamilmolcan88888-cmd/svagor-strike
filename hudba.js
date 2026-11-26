@@ -1,4 +1,4 @@
-// hudba.js – soundtrack Švagor Strike. Skladá sa tu: akordy, hlavná téma a nástroje (syntéza vo Web Audio, žiadne súbory).
+// hudba.js – soundtrack Call of Švagor. Skladá sa tu: akordy, hlavná téma a nástroje (syntéza vo Web Audio, žiadne súbory).
 // Hra volá mood('menu' | 'calm' | 'tension' | 'fight' | 'boss' | 'evac'); hudba prejde na novú náladu na začiatku taktu a vrstvy sa prelínajú.
 // Nahrané skladby: súbor v hudba/ (napr. boj.mp3) zapísaný v hudba/zoznam.json nahradí hudbu z kódu pre svoju náladu (zadania sú v hudba/PROMPTY.md).
 export const FILES = { menu: 'menu', pokoj: 'calm', napatie: 'tension', boj: 'fight', boss: 'boss', evakuacia: 'evac' }; // názov súboru → nálada

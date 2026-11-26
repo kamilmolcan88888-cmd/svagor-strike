@@ -6,10 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Švagor Strike">
+<meta name="apple-mobile-web-app-title" content="Call of Švagor">
 <meta name="theme-color" content="#0b0f14">
 <link rel="manifest" href="manifest.json">
-<title>Švagor Strike</title>
+<title>Call of Švagor</title>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -59,6 +59,45 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 td, th { padding: 5px 8px; text-align: left; } th { opacity: .6; font-size: 12px; }
 tr.me td { color: var(--acc); font-weight: 800; } .n { text-align: right; font-variant-numeric: tabular-nums; }
 
+/* hlavné menu: hore meno, pod ním rad režimov (to hlavné), vľavo voľby vybraného režimu, vpravo spustenie */
+.mm { width: min(980px, 100%); max-height: 100%; display: grid; gap: 8px; align-content: start; }
+.mm-top { display: flex; align-items: center; gap: 14px; }
+.logo { font-size: clamp(22px, 3.9vw, 46px); white-space: nowrap; }
+.logo span { display: inline; margin-left: .22em; }
+.who { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who input { width: min(190px, 40%); padding: 8px 10px; }
+.who .help { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gear { flex: 0 0 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.45); font-size: 20px; }
+.modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(108px, 1fr); gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.modes::-webkit-scrollbar { display: none; }
+.mode { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1px 5px; text-align: left; padding: 7px 7px 8px; border-radius: 11px; border: 2px solid rgba(255,255,255,.07); background: rgba(16,21,28,.88); }
+.mode i { font-style: normal; font-size: 18px; line-height: 1; }
+.mode b { font-size: clamp(12.5px, 1.75vw, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode small { grid-column: 1 / -1; font-size: 11px; opacity: .62; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode.sel { border-color: var(--acc); background: rgba(255,176,32,.15); }
+.mode.sel b { color: var(--acc); }
+.mode:active { transform: translateY(1px); }
+.mm-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, .6fr); gap: 12px; align-items: start; }
+.opts { display: grid; gap: 7px; min-width: 0; background: rgba(10,14,19,.6); border-radius: 12px; padding: 9px 10px; }
+.opts .help { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.maps { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.4); font-weight: 700; font-size: 13px; }
+.chip.sel { border-color: var(--acc); color: var(--acc); background: rgba(255,176,32,.12); }
+.mm .wsel { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.mm .wbtn { padding: 5px 2px; font-size: 12px; min-width: 0; }
+.mm .wbtn small { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 6px 8px; }
+.fields label { display: grid; gap: 3px; font-size: 12px; color: rgba(238,241,244,.75); }
+.fields select { padding: 6px 8px; font-size: 14px; }
+.fields .tick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #eef1f4; }
+.acts { display: grid; gap: 7px; }
+.acts .big { padding: 11px; }
+.fields .tick { grid-column: span 2; }
+.big.quiet { background: rgba(255,255,255,.06); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
+.mode:focus-visible, .chip:focus-visible, .big:focus-visible, .gear:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (max-width: 600px) { .mm-body { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .mode:active, .big:active { transform: none; } }
+
 #touch { position: fixed; inset: 0; z-index: 2; touch-action: none; }
 .tb { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.13); border: 2px solid rgba(255,255,255,.35); font-weight: 900; font-size: 13px; letter-spacing: .04em; color: #fff; text-shadow: 0 1px 2px #000; }
 .tb.dn { background: rgba(255,255,255,.32); }
@@ -102,6 +141,7 @@ tr.me td { color: var(--acc); font-weight: 800; } .n { text-align: right; font-v
 #cross.on i, #cross.on::after { background: var(--bad); }
 #cross.ads i { display: none; }
 #cross.ads::after { background: var(--bad); width: 5px; height: 5px; left: -2.5px; top: -2.5px; }
+#cross.lock::before { content: ''; position: absolute; left: -22px; top: -22px; width: 40px; height: 40px; border: 2px solid var(--bad); border-radius: 50%; box-shadow: 0 0 6px var(--bad); } /* raketa zamerala cieľ */
 #hitm { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; }
 #hitm::before, #hitm::after { content: ''; position: absolute; left: 14px; top: 0; width: 2.5px; height: 30px; background: linear-gradient(#fff 0 34%, transparent 34% 66%, #fff 66%); }
 #hitm::before { transform: rotate(45deg); } #hitm::after { transform: rotate(-45deg); }
@@ -242,39 +282,57 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 </div>
 
 <div id="menu" class="screen">
-  <div class="panel two">
-    <div class="col">
-      <h1>ŠVAGOR<span>STRIKE</span></h1>
-      <p class="sub">Prestrelka na mobil pre dvoch</p>
-      <input id="name" maxlength="12" placeholder="Tvoje meno" autocomplete="off">
-      <p id="rank" class="help"></p>
-      <div class="row"><select id="mapSel" data-cfg="map"></select><span id="mapInfo" class="help"></span></div>
-      <div class="wsel"></div>
-      <details>
-        <summary>Nastavenia zápasu</summary>
-        <div class="set">
-          <span>Režim</span><select data-cfg="mode"><option value="ffa">Každý sám za seba</option><option value="coop">Švagri spolu proti botom</option><option value="gun">Preteky zbraní</option></select>
-          <span>Počasie</span><select data-cfg="weather"><option value="day">Deň</option><option value="night">Noc</option><option value="rain">Dážď</option></select>
-          <span>Boti</span><select data-cfg="bots" data-num><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select>
-          <span>Obtiažnosť</span><select data-cfg="diff" data-num><option value="0">Ľahká</option><option value="1">Stredná</option><option value="2">Ťažká</option></select>
-          <span>Limit zabití</span><select data-cfg="limit" data-num><option>10</option><option>20</option><option>30</option></select>
-          <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
-          <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
-          <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
-          <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
-          <span>Dabing</span><input type="checkbox" data-cfg="voice">
-          <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
+  <div class="mm">
+    <header class="mm-top">
+      <h1 class="logo">CALL OF<span>ŠVAGOR</span></h1>
+      <div class="who"><input id="name" maxlength="12" placeholder="Tvoje meno" autocomplete="off"><p id="rank" class="help"></p></div>
+      <button id="bSet" class="gear" aria-label="Nastavenia ovládania, zvuku a grafiky">⚙</button>
+    </header>
+    <nav id="modes" class="modes" aria-label="Režim hry">
+      <button id="bStory" class="mode" data-mode="story"><i>📖</i><b>Príbeh</b><small>kampaň, 15 misií</small></button>
+      <button class="mode" data-mode="zombie"><i>🧟</i><b>Horda</b><small>20 vĺn a titan</small></button>
+      <button class="mode" data-mode="tdm"><i>⚔️</i><b>Tímy</b><small>modrí a červení</small></button>
+      <button class="mode" data-mode="coop"><i>🤝</i><b>Švagri</b><small>spolu proti botom</small></button>
+      <button class="mode" data-mode="ffa"><i>🎯</i><b>Každý sám</b><small>každý za seba</small></button>
+      <button class="mode" data-mode="gun"><i>🔫</i><b>Preteky</b><small>zbraň za zabitie</small></button>
+    </nav>
+    <div class="mm-body">
+      <section class="opts" aria-label="Nastavenia zápasu">
+        <div id="mapChips" class="maps" aria-label="Mapa"></div>
+        <p id="mapInfo" class="help"></p>
+        <div class="wsel"></div>
+        <div class="fields">
+          <label>Počasie<select data-cfg="weather"><option value="day">Deň</option><option value="night">Noc</option><option value="rain">Dážď</option></select></label>
+          <label><span id="botsL">Boti</span><select data-cfg="bots" data-num><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></label>
+          <label data-modes="tdm coop ffa gun">Obtiažnosť<select data-cfg="diff" data-num><option value="0">Ľahká</option><option value="1">Stredná</option><option value="2">Ťažká</option></select></label>
+          <label data-modes="tdm coop ffa">Limit zabití<select data-cfg="limit" data-num><option>10</option><option>20</option><option>30</option></select></label>
+          <label class="tick" data-modes="zombie tdm coop"><input type="checkbox" data-cfg="ff">Friendly fire</label>
+          <label class="tick" data-modes="tdm"><input type="checkbox" data-cfg="vs">Švagor v súperovom tíme</label>
         </div>
-      </details>
+      </section>
+      <section class="acts">
+        <button id="bSolo" class="big hot">HRAŤ SÁM</button>
+        <button id="bHost" class="big">HRAŤ SO ŠVAGROM</button>
+        <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
+        <button id="bDaily" class="big quiet"></button>
+      </section>
     </div>
-    <div class="col">
-      <button id="bHost" class="big hot">VYTVORIŤ HRU PRE ŠVAGRA</button>
-      <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
-      <button id="bSolo" class="big">TRÉNING S BOTMI</button>
-      <button id="bStory" class="big">📖 PRÍBEH</button>
-      <button id="bDaily" class="big"></button>
-      <p class="help" id="helpText"></p>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel narrow">
+    <h2>NASTAVENIA</h2>
+    <div class="set">
+      <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
+      <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
+      <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
+      <span>Dabing</span><input type="checkbox" data-cfg="voice">
+      <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
     </div>
+    <p class="help" id="helpText"></p>
+    <button id="bSetBack" class="big hot">HOTOVO</button>
   </div>
 </div>
 

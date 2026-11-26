@@ -6,6 +6,7 @@ export const SPEAKERS = {
   'Major Hudák': { c: '#8fd0ff', p: 0.8, r: 1 },
   'Dr. Varga': { c: '#ff9ad5', p: 1.1, r: 1.02 },
   'Pilot Ďurica': { c: '#ffd23a', p: 0.95, r: 1.1 },
+  'Desiatnik Lukáč': { c: '#9be07a', p: 1.15, r: 1.05 },
 };
 
 export const LINES = {
@@ -55,6 +56,33 @@ export const LINES = {
   m10c: ['Pilot Ďurica', 'Rotor beží! Všetci dnu!'],
   m10d: ['Major Hudák', 'Ste vo vzduchu. Sabinov horí pod vami.'],
   m10e: ['Dr. Varga', 'Mám vzorku a mám vás. Ešte nie je koniec.'],
+  // kapitola 3 · misia 11
+  m11a: ['Pilot Ďurica', 'Major mlčí od polnoci. Ale chytil som iný signál. Niekto volá o pomoc z kostola.'],
+  m11b: ['Dr. Varga', 'To môžu byť ľudia, ktorých ste zachránili zvonom. Odveďte ich do radnice, tam ešte beží generátor.'],
+  m11c: ['Desiatnik Lukáč', 'Tu desiatnik Lukáč! Sme traja a nemáme zbrane. Kryte nás, pôjdeme za vami.'],
+  m11d: ['Desiatnik Lukáč', 'Major nie je v meste. Krízový štáb sedí v kryte civilnej obrany pod bytovkou na sídlisku.'],
+  m11e: ['Pilot Ďurica', 'Pod vašou základňou? Celý čas bol priamo pod vami.'],
+  // misia 12
+  m12a: ['Desiatnik Lukáč', 'Najprv radnica. V archíve je spis s pečiatkou armády. Bez neho nám nikto neuverí.'],
+  m12b: ['Dr. Varga', 'Mám ho. Dajte mi minútu, čítam.'],
+  m12c: ['Dr. Varga', 'Hlásenie spred tridsiatich rokov. Bašta, rovnaké príznaky, jedenásť mŕtvych. Armáda to zakopala a mlčala.'],
+  m12d: ['Desiatnik Lukáč', 'A major to vedel od prvej noci.'],
+  // misia 13
+  m13a: ['Pilot Ďurica', 'Pristávam pri sídlisku. Ďalej musíte pešo.'],
+  m13b: ['Desiatnik Lukáč', 'Vchod do krytu je v pivnici bytovky. Kód poznám len ja, tak ma kryte.'],
+  m13c: ['Desiatnik Lukáč', 'Je ich tu plno! Kým ich nevyčistíte, dvere neotvorím.'],
+  m13d: ['Major Hudák', 'Lukáč? To ste vy? Dobre, otvorte. Ale rýchlo, kým vás nezačujú.'],
+  // misia 14
+  m14a: ['Major Hudák', 'Generátor v kryte stojí. Bez prúdu sa pancierové dvere neotvoria. Pri vraku na ceste je ešte kanister.'],
+  m14b: ['Desiatnik Lukáč', 'Generátor beží! Dvere idú hore pomaly. Držte ich ďalej!'],
+  m14c: ['Major Hudák', 'Prepáčte mi. Vedeli sme to od prvej noci. Rozkaz znel mlčať a nechať mesto tak.'],
+  m14d: ['Dr. Varga', 'Tak preto ste nás posielali do tmy. Nikto nemal prežiť a rozprávať.'],
+  // misia 15
+  m15a: ['Major Hudák', 'V kryte sú štyria ľudia. O piatej armáda bombarduje sídlisko. Vyveďte ich k vrtuľníku.'],
+  m15b: ['Pilot Ďurica', 'Motor beží, ale potrebujem minútu! Od Orkucian ide niečo obrovské!'],
+  m15c: ['Pilot Ďurica', 'Všetci dnu! Hneď!'],
+  m15d: ['Major Hudák', 'Ja ostanem. Hlásenie odchádza von. Celý svet sa dozvie, čo sa stalo v Sabinove.'],
+  m15e: ['Dr. Varga', 'Mám vzorku, spis aj svedkov. Teraz poletíme tam, kde to celé začalo.'],
   // obyčajná horda (nie príbeh)
   z_wave: ['Major Hudák', 'Ďalšia vlna! Pripravte sa!'],
   z_boss: ['Major Hudák', 'Niečo veľké sa blíži. Mierte do hlavy!'],
@@ -65,9 +93,10 @@ export const LINES = {
 // miesta, na ktoré môžu misie odkazovať (game.js ich nájde na mape): sídlisko = kapitola 1, námestie v Sabinove = kapitola 2
 export const TARGETS = { komenskeho: ['base', 'roof', 'house:1', 'house:2', 'wreck', 'heli'], sabinov: ['lz', 'townhall', 'tower', 'column', 'bastion', 'gate'] };
 
-// ciele: goto (dôjdi, all = všetci), kill (zabi n), hold (vydrž t sekúnd v kruhu), fetch (vezmi vec z from a dones do to)
-// spawn: [každých koľko sekúnd príde zombík, najviac naraz]; kinds: druhy zombíkov (0 zombík, 1 bežec, 2 obor, 3 pľuvač); boss: príde boss
-export const CHAPTERS = ['KAPITOLA 1: SÍDLISKO', 'KAPITOLA 2: NÁMESTIE'];
+// ciele: goto (dôjdi, all = všetci), kill (zabi n), hold (vydrž t sekúnd v kruhu), fetch (vezmi vec z from a dones do to),
+// escort (preživší „who“ čakajú vo from, keď k nim prídeš, idú za tebou; všetci živí musia dôjsť do to, keď padnú všetci, misia zlyhá)
+// spawn: [každých koľko sekúnd príde zombík, najviac naraz]; kinds: druhy zombíkov (0 zombík, 1 bežec, 2 obor, 3 pľuvač, 5 výbušák, 6 pancierník, 7 plazivec); boss: príde titan s družinou
+export const CHAPTERS = ['KAPITOLA 1: SÍDLISKO', 'KAPITOLA 2: NÁMESTIE', 'KAPITOLA 3: KRÍZOVÝ ŠTÁB'];
 export const CAMPAIGN = [
   {
     chapter: 1, map: 'komenskeho', name: 'Prvá noc', desc: 'Prebudíš sa v cudzom dome. Vonku niečo kričí.', weather: 'night', start: 'house:1', kinds: [0, 0, 1],
@@ -135,7 +164,7 @@ export const CAMPAIGN = [
     ],
   },
   {
-    chapter: 2, map: 'sabinov', name: 'Bašta', desc: 'Odkiaľ vychádzajú? Spoza hradieb.', weather: 'night', start: 'gate', kinds: [0, 1, 1, 2, 3],
+    chapter: 2, map: 'sabinov', name: 'Bašta', desc: 'Odkiaľ vychádzajú? Spoza hradieb.', weather: 'night', start: 'gate', kinds: [0, 1, 1, 2, 3, 5],
     intro: 'Mestské hradby. Odtiaľ vychádzajú.', end: ['m9c'],
     steps: [
       { say: ['m9a'], goal: 'goto', at: 'bastion', r: 10, text: 'Dostaň sa k bašte', spawn: [3, 9], mood: 'tension' },
@@ -143,12 +172,54 @@ export const CAMPAIGN = [
     ],
   },
   {
-    chapter: 2, map: 'sabinov', name: 'Koniec Sabinova', desc: 'Posledná búrka a posledný let.', weather: 'rain', kinds: [0, 1, 1, 2, 3],
+    chapter: 2, map: 'sabinov', name: 'Koniec Sabinova', desc: 'Posledná búrka a posledný let.', weather: 'rain', kinds: [0, 1, 1, 2, 3, 5, 6],
     intro: 'Posledná búrka nad Sabinovom.', end: ['m10d', 'm10e'],
     steps: [
       { say: ['m10a'], goal: 'goto', at: 'lz', r: 10, text: 'Bež k vrtuľníku', spawn: [1.4, 12], mood: 'fight' },
       { say: ['m10b'], goal: 'hold', at: 'lz', r: 12, t: 90, boss: true, text: 'Vydrž pri vrtuľníku', spawn: [1, 18], mood: 'boss' },
       { say: ['m10c'], goal: 'goto', at: 'lz', r: 6, all: true, text: 'Nastúp do vrtuľníka', spawn: [1, 18], mood: 'evac' },
+    ],
+  },
+  // kapitola 3: major stíchol; preživší pri hradbách, spis v radnici, kryt civilnej obrany pod základňou na sídlisku
+  {
+    chapter: 3, map: 'sabinov', name: 'Signál', desc: 'Major stíchol. Z kostola niekto volá o pomoc.', weather: 'night', start: 'lz', kinds: [0, 1, 1, 3, 7],
+    intro: 'Nad Sabinovom, 03:30. Major prestal vysielať uprostred vety.', end: ['m11d', 'm11e'],
+    steps: [
+      { say: ['m11a', 'm11b'], goal: 'goto', at: 'tower', r: 10, text: 'Dostaň sa ku kostolu', spawn: [3.5, 8], mood: 'tension' },
+      { say: ['m11c'], goal: 'escort', from: 'tower', to: 'townhall', r: 12, who: ['Lukáč', 'Preživší', 'Preživšia'], text: 'Nájdi preživších pri kostole', carry: 'Odveď preživších do radnice', spawn: [2, 12], mood: 'fight' },
+    ],
+  },
+  {
+    chapter: 3, map: 'sabinov', name: 'Archív', desc: 'V radnici leží spis, ktorý mal ostať tajný.', weather: 'day', start: 'lz', kinds: [0, 1, 2, 3, 5],
+    intro: 'Námestie, ráno. Radnica ešte stojí.', end: ['m12c', 'm12d'],
+    steps: [
+      { say: ['m12a'], goal: 'fetch', from: 'townhall', to: 'lz', r: 10, item: 'spis', text: 'Nájdi spis v radnici', carry: 'Dones spis k vrtuľníku', spawn: [2.6, 10], mood: 'tension' },
+      { say: ['m12b'], goal: 'hold', at: 'lz', r: 12, t: 60, text: 'Chráň vrtuľník, kým doktor číta', spawn: [1.4, 14], mood: 'fight' },
+    ],
+  },
+  {
+    chapter: 3, map: 'komenskeho', name: 'Návrat', desc: 'Späť na sídlisko. Tentoraz pod zem.', weather: 'night', start: 'heli', kinds: [0, 1, 1, 2, 3, 5, 7],
+    intro: 'Sídlisko, 22:15. Na základni nesvieti ani jedno okno.', end: ['m13d'],
+    steps: [
+      { say: ['m13a', 'm13b'], goal: 'escort', from: 'heli', to: 'base', r: 16, who: ['Lukáč'], text: 'Nájdi Lukáča pri vrtuľníku', carry: 'Odveď Lukáča k základni', spawn: [2.4, 10], mood: 'tension' },
+      { say: ['m13c'], goal: 'kill', n: 20, text: 'Vyčisti základňu', spawn: [1.4, 14], mood: 'fight' },
+    ],
+  },
+  {
+    chapter: 3, map: 'komenskeho', name: 'Kryt', desc: 'Major žije. Zamknutý pod zemou.', weather: 'rain', kinds: [0, 1, 2, 3, 6],
+    intro: 'Sídlisko, dážď. Z pivnice sa ozýva búchanie.', end: ['m14c', 'm14d'],
+    steps: [
+      { say: ['m14a'], goal: 'fetch', from: 'wreck', to: 'base', r: 16, item: 'kanister', text: 'Nájdi kanister pri vraku', carry: 'Dones kanister na základňu', spawn: [2.4, 10], mood: 'fight' },
+      { say: ['m14b'], goal: 'hold', at: 'base', r: 16, t: 75, text: 'Vydrž, kým sa otvoria dvere krytu', spawn: [1.3, 15], mood: 'fight' },
+    ],
+  },
+  {
+    chapter: 3, map: 'komenskeho', name: 'Rozkaz', desc: 'Za svitania zrovnajú sídlisko so zemou.', weather: 'rain', kinds: [0, 1, 1, 2, 3, 5, 6, 7],
+    intro: 'Posledná noc na sídlisku. O piatej prídu bombardéry.', end: ['m15d', 'm15e'],
+    steps: [
+      { say: ['m15a'], goal: 'escort', from: 'base', to: 'heli', r: 12, who: ['Preživší', 'Preživšia', 'Preživší', 'Preživšia'], text: 'Vyveď ľudí z krytu', carry: 'Odveď ľudí k vrtuľníku', spawn: [1.6, 14], mood: 'fight' },
+      { say: ['m15b'], goal: 'hold', at: 'heli', r: 12, t: 60, boss: true, text: 'Vydrž pri vrtuľníku', spawn: [1.1, 18], mood: 'boss' },
+      { say: ['m15c'], goal: 'goto', at: 'heli', r: 6, all: true, text: 'Nastúp do vrtuľníka', spawn: [1, 18], mood: 'evac' },
     ],
   },
 ];

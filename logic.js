@@ -1,6 +1,6 @@
 // Čistá herná logika bez Three.js: mapy, kolízie, lúče, navigácia botov. Testy: node test.mjs
 export const R = 0.35, H = 1.75, STEP = 0.6;
-export const VEH_R = { car: 1.3, tank: 2.1, heli: 2.0, jet: 2.4, mg: 0.8 };
+export const VEH_R = { car: 1.3, tank: 2.1, heli: 2.0, jet: 2.4, mg: 0.8, plane: 2.3, bomber: 3.6 };
 
 const B = (x0, y0, z0, x1, y1, z1, k, c) => ({ min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)], k, c });
 // druhá polovica mapy = prvá otočená o 180° (férové pre obe strany)
@@ -49,9 +49,10 @@ export const MAPS = {
   mesto: { name: 'Mestečko', info: 'veľká · autá, tanky, vrtuľníky', half: 80, sky: 0xb8d4ea, fog: [70, 280] },
   pristav: { hidden: true, name: 'Prístav', info: 'veľká · kontajnery, žeriavy, vrtuľníky', half: 90, sky: 0x9fb8cc, fog: [60, 260] },
   zakladna: { hidden: true, name: 'Púštna základňa', info: 'obrovská · tanky, vrtuľníky, stíhačky', half: 120, sky: 0xe6d3ad, fog: [100, 450] },
+  karibik: { name: 'Karibik – Ostrovy', short: 'Karibik', info: 'najväčšia · 2 letiská, stíhačky, lietadlá, bombardéry, vrtuľníky', half: 420, sky: 0x8ecae6, fog: [160, 720] },
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
-  sabinov: { name: 'Sabinov – Námestie', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
-  komenskeho: { name: 'Sídlisko – Zombie', info: 'spolu proti horde od Orkucian', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+  sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
+  komenskeho: { name: 'Sídlisko – Zombie', short: 'Sídlisko', info: 'spolu proti horde od Orkucian', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
 };
 
 function sklad() {
@@ -427,7 +428,73 @@ export function osmMap(J) {
   return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, render: J };
 }
 
-const BUILD = { sklad, mesto, pristav, zakladna };
+// ---------- Karibik: dva veľké ostrovy s letiskami (juh = tím A, sever = tím B ako otočená kópia), v strede ostrovček s pevnosťou
+// spojený s oboma hrádzou (pešo a autom), na bokoch dva ostrovčeky s majákom a vrtuľníkom (len letecky); okolo more ----------
+export const ISLANDS = { karibik: [[0, -230, 300, 150], [0, 230, 300, 150], [0, 0, 40, 40], [-330, 10, 36, 30], [330, -10, 36, 30]] }; // [stred x, z, polos x, z]
+const CAUSEWAYS = { karibik: [[-6, -88, 6, -32], [-6, 32, 6, 88]] }; // hrádze [x0, z0, x1, z1]
+export function onLand(id, x, z) {
+  const I = ISLANDS[id];
+  if (!I) return true;
+  for (const [cx, cz, rx, rz] of I) if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1) return true;
+  return (CAUSEWAYS[id] || []).some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+}
+const WMASK = {}; // maska vody pre mriežku (raz na mapu)
+export function waterGrid(G, id) { // more je pre botov a zombíkov neprechodné
+  if (!ISLANDS[id]) return G;
+  const { g, n, half } = G, k = id + n;
+  if (!WMASK[k]) { WMASK[k] = new Uint8Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!onLand(id, i - half + 0.5, j - half + 0.5)) WMASK[k][i * n + j] = 1; }
+  for (let c = 0; c < n * n; c++) if (WMASK[k][c]) g[c] = 1;
+  return G;
+}
+function karibik() {
+  const r = rng(71), half = 420, P = Math.PI, A = [];
+  const b = arena(half, 'water', 2).map((q) => (q.k === 'outer' ? { ...q, hide: 1 } : q));
+  // letisko na juhu ostrova: dráha 380 × 28 m, odstavná plocha, 3 hangáre otvorené k nej, riadiaca veža, nádrže
+  A.push(B(-200, 0, -330, 180, 0.16, -302, 'runway'), B(20, 0, -302, 192, 0.16, -262, 'asphalt')); // rovnaká výška: lietadlo nesmie na prechode drgnúť (čiary kreslí game.js)
+  for (let i = 0; i < 3; i++) { const x0 = 40 + i * 42; A.push(B(x0, 0, -237, x0 + 36, 11, -236, 'hangar'), B(x0, 0, -262, x0 + 1, 11, -236, 'hangar'), B(x0 + 35, 0, -262, x0 + 36, 11, -236, 'hangar'), B(x0 - 0.5, 11, -262.5, x0 + 36.5, 11.6, -235.5, 'roof')); }
+  A.push(B(-40, 0, -270, -30, 22, -260, 'building', 0xd9d3c4), B(-42, 22, -272, -28, 25, -258, 'building', 0x9fb8c8)); // riadiaca veža
+  A.push(B(-12, 0, -272, -4, 6, -264, 'container'), B(2, 0, -272, 10, 6, -264, 'container')); // nádrže s palivom
+  for (const [x, z] of [[-110, -250], [110, -205], [-60, -215]]) A.push(B(x - 3, 0, z - 0.6, x + 3, 1.1, z + 0.6, 'sandbag'), B(x - 3, 0, z - 3, x - 1.8, 1.1, z + 0.6, 'sandbag'));
+  // kasárne a kryty medzi letiskom a hrádzou (pozemný boj)
+  for (const [x, z, c] of [[-130, -170, 0xd8c9a8], [-70, -140, 0xc7d3dd], [60, -150, 0xe6c27a], [125, -175, 0xbfc9b0], [-20, -205, 0xd4a59a]]) A.push(B(x - 7, 0, z - 5, x + 7, 7, z + 5, 'building', c));
+  for (const [x, z] of [[-30, -120], [30, -125], [-100, -110], [95, -112], [0, -150]]) A.push(B(x - 4, 0, z - 0.4, x + 4, 1.2, z + 0.4, 'low'), B(x - 0.6, 0, z + 1.5, x + 0.6, 1.2, z + 2.7, 'crate'));
+  // pevnosť na strednom ostrovčeku (južná polovica, sever je otočená kópia)
+  A.push(B(-18, 0, -19, -6, 2.2, -18, 'hesco'), B(6, 0, -19, 18, 2.2, -18, 'hesco'), B(-19, 0, -18, -18, 2.2, 18, 'hesco'), B(-8, 0, -8, -6.5, 1.3, -6.5, 'crate'), B(3, 0, -12, 4.5, 1.3, -10.5, 'crate'), B(-13, 0, -3, -11, 1.1, 3, 'sandbag'));
+  // ostrovček na boku: maják a vrecia s pieskom
+  A.push(B(-333, 0, 7, -327, 20, 13, 'building', 0xf0f0f0), B(-334, 20, 6, -326, 23, 14, 'roof'), B(-322, 0, 0, -316, 1.1, 1.2, 'sandbag'));
+  const land = (x, z, k) => (((x) / 300) ** 2 + ((z + 230) / 150) ** 2) <= k * k; // na ostrove A (k = koľko od stredu po pobrežie)
+  const air = (x, z) => x > -215 && x < 205 && z > -345 && z < -225; // letisko: bez skál a paliem
+  for (let i = 0, n = 0; n < 45 && i < 3000; i++) { // palmy pri pobreží
+    const a = r() * 2 * P, d = 0.72 + r() * 0.22, x = Math.round(Math.cos(a) * 300 * d), z = Math.round(-230 + Math.sin(a) * 150 * d);
+    if (air(x, z) || Math.abs(x) < 14 || blockedAt(A, x, z, 3)) continue;
+    A.push(B(x - 0.3, 0, z - 0.3, x + 0.3, 7, z + 0.3, 'trunk'), B(x - 2.2, 6.4, z - 2.2, x + 2.2, 7.4, z + 2.2, 'leaves')); n++;
+  }
+  for (let i = 0, n = 0; n < 22 && i < 3000; i++) { // skaly
+    const x = Math.round((r() * 2 - 1) * 260), z = Math.round(-230 + (r() * 2 - 1) * 120), w = 2 + r() * 5, d = 2 + r() * 5, h = 1.2 + r() * 3;
+    if (!land(x, z, 0.8) || air(x, z) || Math.abs(x) < 14 || blockedAt(A, x, z, 6)) continue;
+    A.push(B(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, 'rock')); n++;
+  }
+  const bv = [
+    { type: 'jet', x: -185, z: -323, yaw: -P / 2 }, { type: 'jet', x: -185, z: -309, yaw: -P / 2 }, // stíhačky na začiatku dráhy
+    { type: 'plane', x: 35, z: -284, yaw: 0 }, { type: 'bomber', x: 168, z: -284, yaw: 0 }, // lietadlo a bombardér na ploche
+    { type: 'heli', x: 207, z: -255, yaw: 0 }, { type: 'heli', x: 207, z: -282, yaw: 0 },
+    { type: 'tank', x: 50, z: -249, yaw: 0 }, { type: 'tank', x: 66, z: -249, yaw: 0 }, { type: 'car', x: 92, z: -249, yaw: 0 }, // v hangároch
+    { type: 'car', x: 108, z: -249, yaw: 0 }, { type: 'tank', x: 134, z: -249, yaw: 0 }, { type: 'car', x: 150, z: -249, yaw: 0 },
+    { type: 'mg', x: -100, z: -240, yaw: P }, { type: 'mg', x: 100, z: -195, yaw: P }, { type: 'mg', x: 0, z: -12, yaw: 0 },
+    { type: 'heli', x: -318, z: 20, yaw: 0 },
+  ];
+  const boxes = [...b, ...A, ...A.map(rot)], vehicles = [...bv, ...bv.map(rotV)];
+  const sA = [];
+  for (let i = 0; sA.length < 14 && i < 5000; i++) { // spawny tímu A: na ostrove mimo letiska; tím B má otočenú kópiu
+    const x = Math.round((r() * 2 - 1) * 240), z = Math.round(-230 + (r() * 2 - 1) * 110);
+    if (!land(x, z, 0.85) || air(x, z) || blockedAt(boxes, x, z, 1.5) || sA.some(([a, c]) => Math.hypot(a - x, c - z) < 12) || vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 9)) continue;
+    sA.push([x, z]);
+  }
+  const sB = sA.map(([x, z]) => [-x, -z]);
+  return { boxes, spawns: [...sA, ...sB], vehicles, teamSpawns: { A: sA, B: sB } };
+}
+
+const BUILD = { sklad, mesto, pristav, zakladna, karibik };
 // data = JSON reálnej mapy (len pre mapy s osm: true)
 export function buildMap(id, data) {
   const key = MAPS[id] ? id : 'sklad';
@@ -578,15 +645,17 @@ export function buildGrid(boxes, half) {
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-// BFS po mriežke; vráti body [x,z] alebo null
+// BFS po mriežke; vráti body [x,z] alebo null. Pole predchodcov a front sa recyklujú (na veľkej mape by inak každá cesta alokovala megabajty)
+let PREV = new Int32Array(0), QB = new Int32Array(0);
 export function findPath({ g, n, half }, x0, z0, x1, z1) {
   const cell = (v) => Math.max(0, Math.min(n - 1, Math.floor(v + half)));
   const s = cell(x0) * n + cell(z0), goal = cell(x1) * n + cell(z1);
   if (g[goal]) return null;
-  const prev = new Int32Array(n * n).fill(-1);
+  if (PREV.length !== n * n) { PREV = new Int32Array(n * n); QB = new Int32Array(n * n); }
+  const prev = PREV.fill(-1), q = QB;
   prev[s] = s;
-  const q = [s];
-  for (let h = 0; h < q.length && prev[goal] === -1; h++) {
+  q[0] = s;
+  for (let h = 0, t = 1; h < t && prev[goal] === -1; h++) {
     const c = q[h], ci = (c / n) | 0, cj = c % n;
     for (const [di, dj] of DIRS) {
       const i = ci + di, j = cj + dj;
@@ -595,7 +664,7 @@ export function findPath({ g, n, half }, x0, z0, x1, z1) {
       if (g[k] || prev[k] !== -1) continue;
       if (di && dj && (g[ci * n + j] || g[i * n + cj])) continue; // nerež rohy
       prev[k] = c;
-      q.push(k);
+      q[t++] = k;
     }
   }
   if (prev[goal] === -1) return null;
@@ -642,6 +711,28 @@ export function flowStep({ g, n, half }, dist, x, z) {
     if (v < best) { best = v; bi = i; bj = j; }
   }
   return bi < 0 ? null : [bi - half + 0.5, bj - half + 0.5];
+}
+
+// veľké voľné priestranstvá: bunky aspoň 7 krokov od prekážky (vzdialenostná mapa), kam sa dá dôjsť z domova, aspoň 45 m od neho a 35 m od seba
+// (titan a skupiny zombíkov sa rodia tu); D = vzdialenosť každej bunky od prekážky (titan chodí len tam, kde D ≥ 2)
+export function openSpots(G, home, max = 6) {
+  const { g, n, half } = G, D = new Uint16Array(n * n).fill(65535), q = new Int32Array(n * n);
+  let qh = 0, qt = 0;
+  for (let c = 0; c < n * n; c++) { const i = (c / n) | 0, j = c % n; if (g[c] || !i || !j || i === n - 1 || j === n - 1) { D[c] = 0; q[qt++] = c; } }
+  while (qh < qt) {
+    const c = q[qh++], ci = (c / n) | 0, cj = c % n, nd = D[c] + 1;
+    for (let k = 0; k < 4; k++) { const i = ci + DIRS[k][0], j = cj + DIRS[k][1], e = i * n + j; if (i >= 0 && j >= 0 && i < n && j < n && D[e] > nd) { D[e] = nd; q[qt++] = e; } }
+  }
+  const F = flowField(G, [home]), cand = [];
+  for (let c = 0; c < n * n; c++) if (D[c] >= 7 && F[c] < 65535) cand.push(c);
+  cand.sort((a, b) => D[b] - D[a] || a - b);
+  const spots = [];
+  for (const far of [160, 1e9]) for (const c of cand) { // najprv 45–160 m od domova (horda nebeží minútu), potom hocikde
+    if (spots.length >= max) break;
+    const p = [((c / n) | 0) - half + 0.5, (c % n) - half + 0.5], d = Math.hypot(p[0] - home[0], p[1] - home[1]);
+    if (d >= 45 && d <= far && spots.every((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) >= 35)) spots.push(p);
+  }
+  return { spots, D };
 }
 
 export function randomFree({ g, n, half }) {
