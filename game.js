@@ -178,6 +178,31 @@ function applyWeather(w = weather) {
   scene.fog.far = Math.min(MAP.fog[1], far); scene.fog.near = Math.min(MAP.fog[0], scene.fog.far * 0.35);
   hemi.intensity = hi; sun.intensity = si; sun.color.setHex(sc); sunDisc.material.color.setHex(disc);
   rain.visible = weather === 'rain';
+  const dark = weather !== 'day'; // lampy svietia v noci a v daždi
+  for (const m of lampFx) m.visible = dark;
+  bulbMat.color.setHex(dark ? 0xfff0c0 : 0xd8d8cc);
+  poolMat.opacity = weather === 'night' ? 0.55 : 0.3; haloMat.opacity = weather === 'night' ? 1 : 0.6;
+}
+// dážď pod strechou: výška najvyššej veci nad každým štvorcom 0,5 × 0,5 m; čiarka pod ňou zmizne (dnu v dome, pod strechou, v stene)
+const rainBase = rain.geometry.attributes.position.array.slice();
+let roofH = null;
+function buildRoofH() {
+  const o = MAP.half, n = o * 4, h = new Uint8Array(n * n), cl = (v) => Math.max(0, Math.min(n - 1, v));
+  for (const b of BOXES) {
+    if (b.max[1] <= 0.3 || b.k === 'outer') continue;
+    const v = Math.min(255, Math.ceil(b.max[1] * 2)), i1 = cl(Math.floor((b.max[0] + o) * 2 - 1e-6)), j0 = cl(Math.floor((b.min[2] + o) * 2)), j1 = cl(Math.floor((b.max[2] + o) * 2 - 1e-6));
+    for (let i = cl(Math.floor((b.min[0] + o) * 2)); i <= i1; i++) for (let j = j0; j <= j1; j++) if (h[i * n + j] < v) h[i * n + j] = v;
+  }
+  roofH = { h, n, o, map: MAP };
+}
+function rainMask() {
+  if (roofH?.map !== MAP) buildRoofH();
+  const p = rain.geometry.attributes.position, a = p.array, { h, n, o } = roofH, { x: rx, y: ry, z: rz } = rain.position;
+  for (let k = 0; k < RAIN_N * 12; k += 12) {
+    const ci = Math.floor((rainBase[k] + rx + o) * 2), cj = Math.floor((rainBase[k + 2] + rz + o) * 2), top = ci < 0 || cj < 0 || ci >= n || cj >= n ? 0 : h[ci * n + cj] / 2;
+    for (let q = k; q < k + 12; q += 6) { const hide = ry + rainBase[q + 4] < top; a[q + 1] = hide ? -9999 : rainBase[q + 1]; a[q + 4] = hide ? -9999 : rainBase[q + 4]; } // dve kópie čiarky nad sebou
+  }
+  p.needsUpdate = true;
 }
 // ---------- kvalita ----------
 const QL = [[TOUCH ? 0.8 : 1, false], [TOUCH ? 1.15 : 1.5, true], [TOUCH ? 1.5 : 2, true]]; // [max. pixel ratio, tiene]
@@ -251,6 +276,7 @@ const KIND = {
   building: ['windows', 0xffffff, 3], rock: ['concrete', 0xb59a74, 5], hedge: ['leaves', 0x4f8a3a, 2], leaves: ['leaves', 0x3f7a30, 3], trunk: ['crate', 0x7a5a3a, 1],
   crane: ['metal', 0xe0b020, 2], concrete: ['concrete', 0xb8b4aa, 3], hangar: ['metal', 0x9aa0a6, 3],
   grass: ['sand', 0x86a85a, 8], hesco: ['wall', 0xb7a47c, 2], sandbag: ['sand', 0xb09a70, 1.5],
+  house: ['plaster', 0xffffff, 3], houseup: ['windows', 0xffffff, 3], // dom-úkryt: omietka s ozajstnými otvormi, horné poschodie s namaľovanými oknami
 };
 const FLAT = new Set(['floor', 'asphalt', 'sand', 'runway', 'sidewalk', 'grass']);
 TEX.panel = canvasTex(128, (g, s) => { // panelák: jedno poschodie 3 m, okná a balkón
@@ -261,6 +287,7 @@ TEX.panel = canvasTex(128, (g, s) => { // panelák: jedno poschodie 3 m, okná a
   g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(12, 88, 50, 22);
 });
 TEX.garage = canvasTex(64, (g, s) => { g.fillStyle = '#cfcfcf'; g.fillRect(0, 0, s, s); g.fillStyle = '#7b8791'; g.fillRect(6, 10, s - 12, s - 10); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 14; y < s; y += 7) g.fillRect(6, y, s - 12, 1); });
+TEX.plaster = canvasTex(64, (g, s) => { g.fillStyle = '#f2efe8'; g.fillRect(0, 0, s, s); grain(g, s, 700, 0.05); }); // rovnaký podklad ako steny s oknami
 const texRep = (name, m) => { const t = TEX[name].clone(); t.repeat.set(1 / m, 1 / m); t.needsUpdate = true; return t; };
 
 // ---- vykreslenie reálnej mapy (OSM): presné pôdorysy budov, cesty, plochy ----
@@ -324,6 +351,7 @@ function renderOsm(J, group) {
   const GOLD = 0xd9b84a, DARKW = 0x22262c, TH = J.pois?.townHall;
   const cross = (x, y, z) => { cbox(GOLD, 0.7, 0.7, 0.7, x, y, z); cbox(GOLD, 0.16, 2.2, 0.16, x, y + 1.4, z); cbox(GOLD, 1.1, 0.16, 0.16, x, y + 1.8, z); };
   for (const b of J.buildings) {
+    if (b.enter) { const o = obb(b.poly); put('rti', lam({ color: 0xa8492f }), roofGeo(o, b.h, o.W * 0.4, Math.max(0, 1 - o.W / o.L))); continue; } // dom-úkryt: steny sú boxy, tu len strecha
     const k = b.kind, hall = TH && inPoly(b.poly, TH[0], TH[1]), sacral = k === 'church' || k === 'tower';
     const pal = k === 'bytovka' ? PANEL_COL : HOUSE_COL, col = hall ? 0xe9cf7a : k === 'garage' ? 0xffffff : sacral ? 0xf3ecd9 : k === 'industrial' ? 0xb9bec4 : pal[Math.abs(b.id) % pal.length];
     const tex = k === 'bytovka' ? 'panel' : k === 'garage' ? 'garage' : 'windows';
@@ -504,22 +532,29 @@ const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 const AWN = [0xb03a2e, 0x2e6fb0, 0x3f8f4f, 0xd9a520, 0x7a4fa0], TREE = [0x3f7a30, 0x4a8a3a, 0x356b2c], YEL = 0xd9b520, WHITE = 0xe8e8e0, DOOR = 0x4a3020;
+// lampy v noci a v daždi: žiarovka svieti sama, okolo nej žiara a pod ňou svetlý kruh na zemi (bez skutočných svetiel = lacné aj na mobile)
+const bulbMat = new THREE.MeshBasicMaterial({ color: 0xd8d8cc });
+const haloMat = new THREE.PointsMaterial({ map: glowTex, color: 0xffd98a, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffc46a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+let lampFx = [];
 function decorate(group) {
   let seed = 7;
   const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const J = MAP.render, solid = [], flat = [], fy = J ? 0.11 : 0.03, C = [-51, -17, 17, 51];
+  const J = MAP.render, solid = [], flat = [], bulbs = [], lit = [], fy = J ? 0.11 : 0.03, C = [-51, -17, 17, 51];
   const box = (hex, w, h, d, x, y, z, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); solid.push(colGeo(g.translate(x, y, z), hex)); };
   const ball = (hex, r, x, y, z, sy = 1) => solid.push(colGeo(new THREE.SphereGeometry(r, 6, 4).scale(1, sy, 1).translate(x, y, z), hex));
   const mark = (hex, w, l, x, z, ry = 0, y = fy) => flat.push(colGeo(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(ry).translate(x, y, z), hex));
-  const free = (x, z, r = 0.5) => Math.abs(x) < MAP.half - 1 && Math.abs(z) < MAP.half - 1 && !blockedAt(BOXES, x, z, r);
+  const free = (x, z, r = 0.5) => Math.abs(x) < MAP.half - 1 && Math.abs(z) < MAP.half - 1 && !blockedAt(BOXES, x, z, r)
+    && !(MAP.houses || []).some(([a, c, e, f]) => x > a - 0.6 && x < e + 0.6 && z > c - 0.6 && z < f + 0.6); // nie dnu v dome-úkryte
   const dash = (x0, z0, x1, z1, hex = WHITE, step = 6, len = 3, w = 0.18) => {
     const L = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / L, uz = (z1 - z0) / L, ry = Math.atan2(ux, uz);
     for (let t = step / 2; t < L; t += step) mark(hex, w, len, x0 + ux * t, z0 + uz * t, ry);
   };
   const lamp = (x, z, dx, dz) => { // stĺp, rameno a svetlo naklonené smerom (dx, dz)
     if (!free(x, z, 0.3)) return;
-    const ry = Math.atan2(dx, dz);
-    box(0x4a4f55, 0.14, 5.2, 0.14, x, 2.6, z); box(0x4a4f55, 0.1, 0.1, 1.3, x + dx * 0.6, 5.2, z + dz * 0.6, ry); box(0xfff2b0, 0.3, 0.08, 0.5, x + dx * 1.1, 5.13, z + dz * 1.1, ry);
+    const ry = Math.atan2(dx, dz), hx = x + dx * 1.1, hz = z + dz * 1.1;
+    box(0x4a4f55, 0.14, 5.2, 0.14, x, 2.6, z); box(0x4a4f55, 0.1, 0.1, 1.3, x + dx * 0.6, 5.2, z + dz * 0.6, ry);
+    bulbs.push(new THREE.BoxGeometry(0.3, 0.08, 0.5).rotateY(ry).translate(hx, 5.13, hz)); lit.push(hx, 5.05, hz);
   };
   const tree = (x, z) => {
     const k = 0.8 + R() * 0.5, c = TREE[Math.floor(R() * 3)];
@@ -591,7 +626,7 @@ function decorate(group) {
         const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, d = roadD(mx, mz);
         if (d < bd) { bd = d; best = [mx, mz, Math.atan2(q[0] - p[0], q[1] - p[1]) + Math.PI / 2]; }
       }
-      if (best) box(DOOR, 1.2, 2.2, 0.16, best[0], 1.1, best[1], best[2]);
+      if (best && !b.enter) box(DOOR, 1.2, 2.2, 0.16, best[0], 1.1, best[1], best[2]); // dom-úkryt má ozajstné dvere
     }
     for (const [x, z] of J.trees || []) tree(x, z);
     for (const a of J.areas || []) { // kríky v parkoch a na trávnikoch
@@ -611,6 +646,16 @@ function decorate(group) {
     const m = new THREE.Mesh(mergeGeometries(geos), mat);
     m.castShadow = shadow; m.receiveShadow = true;
     group.add(m); geos.forEach((g) => g.dispose());
+  }
+  lampFx = [];
+  if (bulbs.length) {
+    const pools = [];
+    for (let i = 0; i < lit.length; i += 3) pools.push(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(lit[i], fy + 0.03, lit[i + 2]));
+    const heads = new THREE.Mesh(mergeGeometries(bulbs), bulbMat), pool = new THREE.Mesh(mergeGeometries(pools), poolMat);
+    const halo = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lit, 3)), haloMat);
+    pool.renderOrder = 1; halo.renderOrder = 2;
+    group.add(heads, pool, halo); lampFx = [pool, halo];
+    [...bulbs, ...pools].forEach((g) => g.dispose());
   }
 }
 
@@ -987,7 +1032,10 @@ function ram(v, w) {
       e.imp = [-Math.sin(v.yaw) * v.speed * 0.6, 4, -Math.cos(v.yaw) * v.speed * 0.6]; e.impT = now; // zrazený odletí v smere jazdy
       hitEnt(e, 400, me.id, false, w);
       bloodHit(e, [e.x, e.y + 1, e.z], true); burst([e.x, e.y + 1, e.z], 0x8a0a0a, 14, 5, 0.14, 0.8, 12);
-      v.blood = Math.min(3, (v.blood || 0) + 1); v.speed *= 0.92; sfx('knife', 1); // auto ostane od krvi, kým sa neobnoví
+      v.blood = Math.min(3, (v.blood || 0) + 1); sfx('knife', 1); // auto ostane od krvi, kým sa neobnoví
+      const big = e.isZombie && (e.zk === 2 || e.zk === 4); // obra a bossa nezrazíš: auto zastane ako o stenu, on odletí kúsok
+      v.speed *= big ? 0.25 : 0.92;
+      if (big) { v.slip = 0; shake = Math.max(shake, 0.6); }
     }
   }
 }
@@ -1499,6 +1547,7 @@ function tickBullets(dt) {
         bloodHit(h.ent, h.point, h.head);
         h.ent.imp = [d[0] * 2.5, 1, d[2] * 2.5]; h.ent.impT = now; // telo padne v smere guľky
         if (b.by === me?.id) hitMark(h.head, h.ent.hp - dm <= 0);
+        if (h.head && h.ent.isZombie && h.ent.hp - dm <= 0) h.ent.headless = true; // strelec vidí ustrelenú hlavu hneď
         hitEnt(h.ent, dm, b.by, h.head, b.wk);
         dead = true;
       } else if (h.veh) { if (b.by === me?.id) hitMark(false, false); hitVeh(h.veh, dmg, b.by, b.wk, false); burst(h.point, 0xffe08a, 3, 3, 0.07, 0.2, 9, 0, true); dead = true; }
@@ -1588,7 +1637,7 @@ function reload(e) {
 // zásah: obeť spracuje vždy ten, kto ju vlastní (hostiteľ boty a seba, hosť seba)
 function hitEnt(t, dmg, by, head, w) {
   if (owns(t)) applyHit(t, dmg, by, head, w);
-  else send({ t: 'h', id: t.id, d: Math.round(dmg), by, hd: head ? 1 : 0, w });
+  else send({ t: 'h', id: t.id, d: Math.round(dmg), by, hd: head ? 1 : 0, w, i: now - (t.impT ?? -9) < 0.05 ? t.imp.map(r2) : undefined }); // i = smer odhodenia
 }
 function applyHit(e, dmg, by, head, w) {
   if (!e.alive || now < e.spawnProt) return;
@@ -1598,6 +1647,15 @@ function applyHit(e, dmg, by, head, w) {
   if (e === me) dmg *= perk.arm;
   e.hp -= dmg; e.lastHurt = now;
   if (now - e.flashT > 0.05) bloodHit(e, [e.x, e.y + 1.2, e.z], head); // rana od súpera cez sieť alebo od výbuchu: krv vidí aj tento hráč
+  if (e.isZombie) { // zásah zombíka pribrzdí a odsotí (obor a boss sa takmer nepohnú); hlava ustrelená pri smrteľnej rane do hlavy
+    const S = (ZK[e.zk] || ZK[0])[4], f = clamp(dmg / 50, 0.15, 1.6) / (S * S);
+    e.stag = now + 0.15 + 0.25 * Math.min(1, f);
+    if (now - (e.impT ?? -9) < 0.15 && !VW[w]?.proj) { e.kx += e.imp[0] * f; e.kz += e.imp[2] * f; }
+    if (head && e.hp <= 0) e.headless = true;
+  } else if (att?.isZombie && w === 'zombie') { // zombík ťa chytí a sotí: na chvíľu spomalíš
+    const dx = e.x - att.x, dz = e.z - att.z, d = Math.hypot(dx, dz) || 1;
+    e.grabT = now + 0.5; e.kx += (dx / d) * 3; e.kz += (dz / d) * 3;
+  }
   if (!e.isZombie && dmg >= 12) { // poriadna rana krváca: 6 s uberá život, zastaví ju lekárnička
     if (e === me && e.hp > 0 && !(now < e.bleed)) pop('🩸 KRVÁCAŠ');
     e.bleed = e.bleedFx = now + 6;
@@ -1807,7 +1865,7 @@ function zombieTick() {
       const w = Z.wave, r = Math.random(), kind = Z.bossDue ? 4 : w >= 3 && r < 0.08 + w * 0.01 ? 2 : w >= 2 && r < 0.3 + w * 0.03 ? 1 : w >= 2 && r > 0.85 ? 3 : 0, K = ZK[kind];
       Z.bossDue = false;
       const [sx, sz] = MAP.zombieSpawns[(Math.random() * MAP.zombieSpawns.length) | 0];
-      Object.assign(e, { x: sx + rnd(-4, 4), y: 0.1, z: sz + rnd(-4, 4), vy: 0, hp: K[1] + w * (kind === 2 ? 50 : 12) + (kind === 4 && humans.length > 1 ? 1500 : 0), alive: true, spawnProt: 0, lastHurt: now, zspd: K[2] + Math.min(1, w * 0.08), zdmg: K[3], nextAtk: 0, inVeh: null });
+      Object.assign(e, { x: sx + rnd(-4, 4), y: 0.1, z: sz + rnd(-4, 4), vy: 0, hp: K[1] + w * (kind === 2 ? 50 : 12) + (kind === 4 && humans.length > 1 ? 1500 : 0), alive: true, spawnProt: 0, lastHurt: now, zspd: K[2] + Math.min(1, w * 0.08), zdmg: K[3], nextAtk: 0, inVeh: null, headless: false, stag: 0, flowUntil: 0, kx: 0, kz: 0 });
       zombieLook(e, kind);
       Z.toSpawn--; Z.next = now + Math.max(0.35, 1.2 - w * 0.08);
     }
@@ -1819,13 +1877,32 @@ function zombieTick() {
     if (Z.wave % 3 === 0) { const f = farSpawns(110), p = f[(Math.random() * Math.ceil(f.length / 3)) | 0]; supplyDrop(p); send({ t: 'drop', p }); } // každá tretia vlna: zásoby ďaleko od základne
   }
 }
+// voľná priamka vo výške y nad zemou: 0,5 m = dá sa tam dôjsť (pod parapetom okna je stena), 1,4 m = dosiahne rukou (aj cez okno)
+function clearTo(a, t, y) {
+  const dx = t.x - a.x, dy = t.y - a.y, dz = t.z - a.z, d = Math.hypot(dx, dy, dz) || 1;
+  return rayMap([a.x, a.y + y, a.z], [dx / d, dy / d, dz / d], RAY, d) >= d - 0.4;
+}
+// krok po mriežke k obrancom; pri tenkej stene domu je bunka zombíka „plná“, vtedy nesmie skočiť do susednej bunky cez stenu
+function zStep(z) {
+  const { g, n, half } = GRID, D = Z.field, ci = clamp(Math.floor(z.x + half), 0, n - 1), cj = clamp(Math.floor(z.z + half), 0, n - 1), wall = g[ci * n + cj];
+  if (!wall) return flowStep(GRID, D, z.x, z.z);
+  let best = 65535, s = null;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+    if (i < 0 || j < 0 || i >= n || j >= n || g[i * n + j] || D[i * n + j] >= best) continue;
+    const tx = i - half + 0.5, tz = j - half + 0.5, dx = tx - z.x, dz = tz - z.z, d = Math.hypot(dx, dz) || 1;
+    if (rayMap([z.x, z.y + 0.5, z.z], [dx / d, 0, dz / d], RAY, d) < d - 0.05) continue; // za stenou
+    best = D[i * n + j]; s = [tx, tz];
+  }
+  return s;
+}
 function updateZombie(z, dt) {
   let t = null, bd = 1e9;
   for (const e of ents.values()) { if (e.team !== 'A' || !e.alive) continue; const d = Math.hypot(e.x - z.x, e.z - z.z) + Math.abs(e.y - z.y); if (d < bd) { bd = d; t = e; } }
   let mx = 0, mz = 0, climb = false;
   if (t) {
     const dx = t.x - z.x, dz = t.z - z.z, hd = Math.hypot(dx, dz), dy = t.y - z.y;
-    if (hd < 1.5 && Math.abs(dy) < 2.2) { // úder
+    const see = hd < 14 && clearTo(z, t, 0.5); // priamo ide len tam, kam sa dá dôjsť (nie k oknu)
+    if (hd < 1.5 && Math.abs(dy) < 2.2 && clearTo(z, t, 1.4)) { // úder (cez stenu nie, cez okno áno)
       if (now >= z.nextAtk) {
         z.nextAtk = now + 1;
         const v = t.inVeh && vehicles.get(t.inVeh);
@@ -1840,13 +1917,16 @@ function updateZombie(z, dt) {
         launch('spit', a, vel, z.id, null, true);
         send({ t: 'p', k: 'spit', a: a.map(r2), d: vel, by: z.id });
       }
-    } else if (hd < 14 || !Z.field) { mx = dx / (hd || 1); mz = dz / (hd || 1); climb = dy > 0.4 && hd < 3.5 && (dy > 1 || z.blk); } // zblízka ide priamo a lezie po stene za obrancom
-    else { const s = flowStep(GRID, Z.field, z.x, z.z); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
+    } else if ((hd < 3.5 && dy > 1) || ((see || !Z.field) && now > (z.flowUntil || 0))) { // vidí ho: ide priamo; pod obrancom na streche lezie po stene
+      mx = dx / (hd || 1); mz = dz / (hd || 1); climb = dy > 0.4 && hd < 3.5 && (dy > 1 || z.blk);
+      z.stuckT = z.blk && !climb ? (z.stuckT || 0) + dt : 0;
+      if (z.stuckT > 1.2) { z.stuckT = 0; z.flowUntil = now + 3; } // zasekol sa o stenu pod oknom: obíde dom k dverám
+    } else { const s = zStep(z); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
   }
   if (mx || mz) z.yaw += clamp(angDiff(z.yaw, Math.atan2(-mx, -mz)), -6 * dt, 6 * dt);
   z.vy = climb ? 3.2 : Math.max(z.vy - 22 * dt, -30);
   const px = z.x, pz = z.z;
-  const sp = z.zspd * (bd > 70 ? 2.2 : 1); // cez polia bežia, pri základni spomalia
+  const sp = z.zspd * (bd > 70 ? 2.2 : 1) * (now < (z.stag || 0) ? 0.35 : 1); // cez polia bežia, pri základni spomalia, zásah ich pribrzdí
   z.blk = moveBody(z, (mx * sp + z.kx) * dt, z.vy * dt, (mz * sp + z.kz) * dt, DYN); damp(z, dt);
   z.moving = Math.hypot(z.x - px, z.z - pz) > 0.3 * dt;
   if (z.blk && barrs.length && now >= z.nextAtk) { // stojí pri barikáde: búši do nej
@@ -2133,7 +2213,7 @@ function setControls() {
 // ---------- hráč ----------
 // oživenie proti horde: živý spolubojovník postojí 3 s pri tele (boti dvíhajú, ale sami vstávajú len časom)
 const mateNear = (e, alive, bots = true) => [...ents.values()].find((o) => o !== e && o.team === e.team && !o.isZombie && (bots || !o.isBot) && o.alive === alive && Math.hypot(o.x - e.x, o.z - e.z) < 2.2 && Math.abs(o.y - e.y) < 2);
-let revT = null, landDip = 0;
+let revT = null, landDip = 0, hintHouse = false;
 const damp = (e, dt) => { const f = Math.max(0, 1 - 4 * dt); e.kx *= f; e.kz *= f; }; // odhodenie výbuchom rýchlo doznie
 function updateMe(dt) {
   const w = W[me.weapon];
@@ -2164,7 +2244,8 @@ function updateMe(dt) {
   if (me.crouch && (sprint || input.jump)) { toggleCrouch(false); input.jump = false; } // šprint alebo skok ťa postaví
   if (has('mdma')) me.hp = Math.min(100, me.hp + 12 * dt);
   if (perk.regen) me.hp = Math.min(100, me.hp + perk.regen * dt);
-  const speed = perk.spd * (sprint ? 7.8 * (has('energ') ? 1.3 : 1) : 5.6 - adsT * 2.4) * w.spd * (has('piko') ? 1.45 : 1) * (has('trava') ? 0.85 : 1) * (me.crouch ? 0.5 : 1), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
+  if (match.mode === 'zombie' && !hintHouse && MAP.houses?.some(([a, c, e, f]) => me.x > a && me.x < e && me.z > c && me.z < f)) { hintHouse = true; pop('🏠 ÚKRYT · dvere zatarasíš barikádou z 🎒'); }
+  const speed = (now < (me.grabT || 0) ? 0.5 : 1) * perk.spd * (sprint ? 7.8 * (has('energ') ? 1.3 : 1) : 5.6 - adsT * 2.4) * w.spd * (has('piko') ? 1.45 : 1) * (has('trava') ? 0.85 : 1) * (me.crouch ? 0.5 : 1), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
   const vx = (-sy * f + cy * s) * speed, vz = (-cy * f - sy * s) * speed;
   if (input.jump) { if (me.onGround) me.vy = has('energ') ? 10 : 7.6; input.jump = false; }
   me.vy = Math.max(me.vy - 22 * dt, -40);
@@ -2270,7 +2351,7 @@ function enterPlay() {
   updateStreakButtons();
   newBag(); makePickups(); toggleBag(false);
   cash = 0; armor = false; dmgMul = 1; paidWave = 0; xpGain = 0;
-  Object.assign(perk, { rel: 1, spd: 1, regen: 0, arm: 1 }); closePerks();
+  Object.assign(perk, { rel: 1, spd: 1, regen: 0, arm: 1 }); closePerks(); hintHouse = false;
   if (!localStorage.getItem('svagor_tut')) { localStorage.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); paused = role === 'solo'; } // návod pri prvej hre
   buildVM(me.weapon);
   lockMouse();
@@ -2436,7 +2517,7 @@ function onMsg(m) {
         if (!e || owns(e)) continue;
         [, e.tx, e.ty, e.tz, e.tyaw, e.tpitch, e.hp] = a;
         const alive = !!a[7];
-        if (alive && (!e.alive || e.fresh)) { e.x = e.tx; e.y = e.ty; e.z = e.tz; e.yaw = e.tyaw; e.fresh = false; }
+        if (alive && (!e.alive || e.fresh)) { e.x = e.tx; e.y = e.ty; e.z = e.tz; e.yaw = e.tyaw; e.fresh = false; e.headless = false; }
         e.alive = alive; e.moving = !!a[8]; e.crouch = !!a[10];
         if (e.isZombie && a[9] !== e.zk) zombieLook(e, a[9] | 0);
       }
@@ -2453,7 +2534,13 @@ function onMsg(m) {
       shotFx(e, Array.isArray(m.e) ? m.e : [], Array.isArray(m.a) ? m.a : null, m.w);
       break;
     }
-    case 'h': { const e = ents.get(m.id); if (e && owns(e)) applyHit(e, clamp(+m.d || 0, 0, 400), m.by, !!m.hd, m.w); break; }
+    case 'h': {
+      const e = ents.get(m.id);
+      if (!e || !owns(e)) break;
+      if (Array.isArray(m.i) && m.i.length === 3 && m.i.every(Number.isFinite)) { e.imp = m.i.map((v) => clamp(v, -20, 20)); e.impT = now; }
+      applyHit(e, clamp(+m.d || 0, 0, 400), m.by, !!m.hd, m.w);
+      break;
+    }
     case 'k': if (role === 'host' && m.v === 'g') onKill(m); break;
     case 'K': if (role === 'guest') onKill(m); break;
     case 'air': airstrike(m.by, m.p); break;
@@ -2627,6 +2714,7 @@ function animEnts(dt) {
       e.lie = Math.abs(sd) > Math.abs(bk) ? [0, -Math.sign(sd)] : [bk > 0 ? 1 : -1, 0];
     }
     if (!e.alive && e.wasAlive) { e.deadAt = now; e.bleed = e.bleedFx = 0; for (let i = 0; i < 3; i++) stain(e.x + rnd(-0.4, 0.4), e.y, e.z + rnd(-0.4, 0.4), rnd(0.25, 0.5)); } // kaluž pod mŕtvym
+    if (!e.alive && e.wasAlive && e.headless) burst([e.x, e.y + 1.55 * e.view.g.scale.y, e.z], 0x8a0a0a, 18, 4, 0.12, 0.7, 12); // krk bez hlavy
     e.wasAlive = e.alive;
     if (e.alive && !e.inVeh && now < e.bleedFx && now > (e.dripT || 0)) { // krvavá stopa
       e.dripT = now + 0.45;
@@ -2646,8 +2734,8 @@ function animEnts(dt) {
     v.g.position.set(e.x, e.y, e.z);
     if (!e.isZombie) v.g.scale.y = e.crouch && e.alive ? 0.7 : 1;
     v.g.rotation.y = e.yaw;
-    if (e.moving && e.alive) e.walk += dt * 9;
-    const sw = e.moving && e.alive ? Math.sin(e.walk) * 0.7 : 0;
+    if (e.moving && e.alive) e.walk += dt * (e.isZombie ? ZGAIT[e.zk | 0] : 9);
+    const sw = e.moving && e.alive ? Math.sin(e.walk) * (e.isZombie && e.zk !== 1 ? 0.45 : 0.7) : 0;
     v.legL.rotation.x = sw; v.legR.rotation.x = -sw;
     const kn = e.moving && e.alive ? Math.cos(e.walk) : 0; // noha idúca dopredu sa ohne v kolene
     v.shins[0].rotation.x = e.alive ? -Math.max(0, kn) * 1.1 : -0.5; v.shins[1].rotation.x = e.alive ? -Math.max(0, -kn) * 1.1 : -0.9;
@@ -2661,10 +2749,28 @@ function animEnts(dt) {
       v.arms.rotation.x = e.pitch - 1.3 * t; v.legL.rotation.x = 0.35 * t; v.legR.rotation.x = -0.2 * t; // bezvládne údy
     }
     v.g.rotation.x = lie[0] * 1.45 * t; v.g.rotation.z = lie[1] * 1.45 * t;
+    if (e.isZombie) zombieAnim(e, v, dt);
     v.mat.emissive.setHex(now - e.flashT < 0.08 ? 0x881111 : 0x000000);
     e.tag.visible &&= !e.isZombie; // menovka ležiaceho švagra ostáva (žltá), aby si ho našiel
     if (me) paintTag(e.tag, !e.alive ? '#ffd23a' : e.team === me.team ? '#5dff7a' : '#ff5a4a');
   }
+}
+// zombík: šuchtavá chôdza v predklone, hlava sa klátí, ruky sa načahujú; pri obrancovi máchne, pri zásahu cukne dozadu, po stene lezie s rukami hore
+const ZGAIT = [6, 13, 4.5, 6, 4]; // rýchlosť krokov podľa druhu (bežec, obor, boss)
+const foeNear = (e, r) => { for (const o of ents.values()) if (o.alive && o.team === 'A' && Math.abs(o.x - e.x) < r && Math.abs(o.z - e.z) < r && Math.abs(o.y - e.y) < 2) return true; return false; };
+function zombieAnim(e, v, dt) {
+  const vy = (e.y - (e.py ?? e.y)) / Math.max(dt, 1e-3);
+  e.py = e.y;
+  v.head.visible = e.alive || !e.headless;
+  if (!e.alive) return;
+  const k = e.zk | 0, s = Math.sin(e.walk), seed = e.id.charCodeAt(e.id.length - 1), hit = 1 - Math.min(1, (now - e.flashT) / 0.25);
+  let lean = e.moving ? (k === 1 ? 0.38 : 0.16) : 0.06, arms = e.moving ? -0.08 + Math.sin(e.walk * 0.5 + seed) * 0.12 : -0.12 + Math.sin(now * 1.7 + seed) * 0.06;
+  if (vy > 1.2) { arms = 1.3 + Math.sin(now * 12) * 0.35; lean = 0.25; v.legL.rotation.x = Math.sin(now * 12) * 0.6; v.legR.rotation.x = -v.legL.rotation.x; } // lezie
+  else if (foeNear(e, 1.8)) { const p = (now * 1.05 + seed * 0.37) % 1; arms = p < 0.6 ? (p / 0.6) * 1.0 : 1.0 - ((p - 0.6) / 0.4) * 1.6; lean = p < 0.6 ? 0.1 : 0.35; } // nápriah a úder
+  v.g.rotation.x = -lean + hit * 0.4;
+  v.g.rotation.z = e.moving ? s * (k === 2 || k === 4 ? 0.1 : 0.07) : Math.sin(now * 1.3 + seed) * 0.04;
+  v.arms.rotation.x = arms + hit * 0.5;
+  v.head.rotation.x = -0.15 + hit * 0.6; v.head.rotation.z = Math.sin(now * 0.9 + seed) * 0.25 + s * 0.08;
 }
 function animVehicles(dt) {
   for (const v of vehicles.values()) {
@@ -2710,7 +2816,7 @@ function updateCamera(dt) {
       shake = Math.max(0, shake - dt * 1.5);
     }
     sky.position.copy(camera.position);
-    if (rain.visible) rain.position.set(camera.position.x, camera.position.y - ((now * 22) % 20), camera.position.z);
+    if (rain.visible) { rain.position.set(camera.position.x, camera.position.y - ((now * 22) % 20), camera.position.z); rainMask(); }
     const fov = v ? 78 / (1 + adsT * 1.5) : 78 / (1 + (W[me.weapon].zoom - 1) * adsT);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   } else if (MAP) {

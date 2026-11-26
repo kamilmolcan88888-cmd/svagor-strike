@@ -207,6 +207,55 @@ function bldBoxes(poly, h, k, out) {
   }
 }
 
+// malé domy na sídlisku sú úkryty: steny s dverami a oknami, strop, podlaha; vyššie poschodie je plné
+const HC = [0xf0e2b6, 0xe9c9a0, 0xd9e2c4, 0xf2d7c9, 0xcfdbe6, 0xf3efe3, 0xe6b98a]; // rovnaké farby ako vykreslené domy (HOUSE_COL)
+function isHome(g, baseId) {
+  if (g.kind !== 'other' || g.id === baseId || g.poly.length > 5) return false;
+  const [x0, z0, x1, z1] = bbox(g.poly), w = x1 - x0, d = z1 - z0, a = polyArea(g.poly);
+  return a >= 14 && a <= 200 && Math.min(w, d) >= 3.4 && Math.max(w, d) <= 30 && a >= 0.88 * w * d; // takmer obdĺžnik zarovnaný s osami
+}
+function houseBoxes(g, out, roadD) {
+  const [x0, z0, x1, z1] = bbox(g.poly).map((v) => Math.round(v * 100) / 100), T = 0.25, H = g.h > 3.4 ? 3.2 : g.h, c = HC[Math.abs(g.id) % HC.length];
+  // stena: [os pozdĺž steny (0 = x, 2 = z), od, do, vonkajšia strana, smer von]; protiľahlé steny sú 0/1 a 2/3
+  const walls = [[0, x0, x1, z0, -1], [0, x0, x1, z1, 1], [2, z0 + T, z1 - T, x0, -1], [2, z0 + T, z1 - T, x1, 1]];
+  // dvere stredom na bunke mriežky (x,5 m), aby nimi viedla cesta botov a zombíkov; pred nimi musí byť voľno
+  const door = ([ax, a0, a1, f, s]) => {
+    for (const k of [0, 1, -1, 2, -2]) {
+      const m = Math.floor((a0 + a1) / 2) + 0.5 + k;
+      if (m - 0.8 < a0 + 0.3 || m + 0.8 > a1 - 0.3) continue;
+      const px = ax === 0 ? m : f + s * 0.9, pz = ax === 0 ? f + s * 0.9 : m;
+      if (!blockedAt(out, px, pz, 0.45)) return { m, d: roadD(px, pz) };
+    }
+    return null;
+  };
+  const opts = walls.map(door), best = opts.reduce((bi, o, i) => (o && (bi < 0 || o.d < opts[bi].d) ? i : bi), -1);
+  if (best < 0) return null;
+  const doors = [best]; // dlhý dom má aj zadné dvere, nech nie je pasca
+  if (walls[best][2] - walls[best][1] >= 10 && opts[best ^ 1]) doors.push(best ^ 1);
+  const P = (ax, a0, a1, f, s, y0, y1) => (ax === 0 ? B(a0, y0, s < 0 ? f : f - T, a1, y1, s < 0 ? f + T : f, 'house', c) : B(s < 0 ? f : f - T, y0, a0, s < 0 ? f + T : f, y1, a1, 'house', c));
+  walls.forEach(([ax, a0, a1, f, s], i) => {
+    const holes = doors.includes(i) ? [[opts[i].m - 0.8, opts[i].m + 0.8, 2.2, 0]] : []; // [od, do, horný okraj, parapet]
+    const n = Math.floor((a1 - a0) / 3);
+    for (let k = 0; k < n; k++) {
+      const m = a0 + ((k + 0.5) * (a1 - a0)) / n;
+      if (m - 0.55 > a0 + 0.4 && m + 0.55 < a1 - 0.4 && holes.every((h) => m - 0.55 > h[1] + 0.4 || m + 0.55 < h[0] - 0.4)) holes.push([m - 0.55, m + 0.55, 2, 1]);
+    }
+    holes.sort((p, q) => p[0] - q[0]);
+    let cur = a0;
+    for (const [h0, h1, top, sill] of holes) {
+      if (h0 > cur + 0.01) out.push(P(ax, cur, h0, f, s, 0, H));
+      if (sill) out.push(P(ax, h0, h1, f, s, 0, sill));
+      if (H > top) out.push(P(ax, h0, h1, f, s, top, H));
+      cur = h1;
+    }
+    if (a1 > cur + 0.01) out.push(P(ax, cur, a1, f, s, 0, H));
+  });
+  out.push(B(x0, H - 0.2, z0, x1, H, z1, 'house', c), B(x0 + T, 0, z0 + T, x1 - T, 0.1, z1 - T, 'floor', 0xa98258));
+  if (g.h > H + 0.1) out.push(B(x0, H, z0, x1, g.h, z1, 'houseup', c));
+  Object.assign(g, { enter: true, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] }); // vykreslí sa len strecha, steny sú tieto boxy
+  return [x0, z0, x1, z1];
+}
+
 // najsilnejšia základňa: schody na strechu, zábradlie, HESCO val s bránami, vrecia s pieskom, bunker-veža, guľomety, tank
 function fortify(J, base, b, vehicles) {
   const [bx0, bz0, bx1, bz1] = bbox(base.poly), bh = base.h, ax = bx1 - bx0 >= bz1 - bz0;
@@ -287,9 +336,10 @@ export function distSeg(x, z, a, b) {
   return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
 }
 // OSM tu stromy nemá: rozsej ich po parkoch a trávnikoch (mimo ciest, budov, vozidiel a základne)
-function scatterTrees(J, b) {
+function scatterTrees(J, b, houses = []) {
   const r = rng(5), out = [], P = J.pois || {};
   const bad = (x, z) => Math.abs(x) > J.half - 3 || Math.abs(z) > J.half - 3 || blockedAt(b, x, z, 1.5) || out.some((t) => Math.hypot(t[0] - x, t[1] - z) < 5)
+    || houses.some(([a, c, e, f]) => x > a - 1.5 && x < e + 1.5 && z > c - 1.5 && z < f + 1.5)
     || (P.base && Math.hypot(P.base[0] - x, P.base[1] - z) < 30) || (P.vehicles || []).some((v) => Math.hypot(v.x - x, v.z - z) < 5)
     || (J.roads || []).some((rd) => rd.pts.some((p, i) => i && distSeg(x, z, rd.pts[i - 1], p) < rd.w / 2 + 1.5));
   for (const a of J.areas || []) {
@@ -307,8 +357,13 @@ export function osmMap(J) {
   const half = J.half, b = arena(half, J.ground === 'grass' ? 'grass' : 'asphalt', 5, 160).map((q) => (q.k === 'outer' ? { ...q, hide: 1 } : q));
   // OSM na sídlisku nemá poschodia: veľký obytný blok = panelák (4 poschodia, plochá strecha)
   if (J.pois?.baseBuildingId) for (const g of J.buildings) if (g.kind === 'other' && polyArea(g.poly) >= 280) Object.assign(g, { kind: 'bytovka', h: Math.max(g.h, 13), roof: 'flat' });
-  for (const g of J.buildings) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
-  if (!J.trees?.length) J.trees = scatterTrees(J, b);
+  const baseId = J.pois?.baseBuildingId, homes = baseId ? J.buildings.filter((g) => isHome(g, baseId)) : []; // úkryty len na mape proti horde
+  for (const g of J.buildings) if (!homes.includes(g)) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
+  const segs = (J.roads || []).flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i], p, r.w]));
+  const roadD = (x, z) => segs.reduce((m, s) => Math.min(m, distSeg(x, z, s[0], s[1]) - s[2] / 2), 1e9);
+  const houses = [];
+  for (const g of homes) { const h = houseBoxes(g, b, roadD); if (h) houses.push(h); else bldBoxes(g.poly, g.h, 'bld', b); }
+  if (!J.trees?.length) J.trees = scatterTrees(J, b, houses);
   for (const [x, z] of J.trees) b.push({ ...B(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25, 'trunk'), hide: 1 });
   const P = J.pois || {};
   if (P.plagueColumn) { const [x, z] = P.plagueColumn; b.push(B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'concrete'), B(x - 0.35, 1.2, z - 0.35, x + 0.35, 8, z + 0.35, 'pillar')); }
@@ -331,7 +386,7 @@ export function osmMap(J) {
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
     break heli;
   }
-  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, render: J };
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, render: J };
 }
 
 const BUILD = { sklad, mesto, pristav, zakladna };
