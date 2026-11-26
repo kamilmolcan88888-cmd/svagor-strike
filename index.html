@@ -133,6 +133,13 @@ body.touch #pop div { font-size: 18px; }
 #tut { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); padding: 10px; }
 #tut ul { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; text-align: left; }
 #touch .tb { transform: scale(var(--bs, 1)); }
+/* presunuté tlačidlo: left/top z nastavení = stred tlačidla */
+#touch .tb.moved { right: auto; bottom: auto; transform: translate(-50%, -50%) scale(var(--bs, 1)); }
+body.layout #hud { visibility: hidden; }
+body.layout #touch .tb { outline: 2px dashed var(--acc); outline-offset: 3px; }
+#layout { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 9; display: flex; gap: 8px; align-items: center; background: rgba(0,0,0,.8); padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap; }
+#layout button { padding: 7px 12px; border-radius: 8px; border: 2px solid var(--acc); background: rgba(255,176,32,.25); font-weight: 900; }
+body:not(.touch) #bLayout { display: none; }
 #fxbar { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-weight: 900; text-shadow: 0 2px 3px #000; white-space: nowrap; }
 #bag { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
 #bagGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
@@ -183,6 +190,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="intro"><h1>SÍDLISKO</h1><p id="introS"></p></div>
 <div id="sub" class="hidden"></div>
 
+<div id="layout" class="hidden">Potiahni tlačidlo prstom <button id="bLayReset">PÔVODNÉ</button><button id="bLayOk">HOTOVO</button></div>
 <div id="touch" class="hidden">
   <div id="stick"><div id="knob"></div></div>
   <div class="tb" id="bFireL" data-b="fire">PAĽ</div>
@@ -303,6 +311,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
       <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
     </div>
     <p class="help" id="pauseHelp"></p>
+    <button id="bLayout" class="big">✋ PRESUNÚŤ TLAČIDLÁ</button>
     <button id="bResume" class="big hot">POKRAČOVAŤ</button>
     <button id="bQuit" class="big">ODÍSŤ DO MENU</button>
   </div>

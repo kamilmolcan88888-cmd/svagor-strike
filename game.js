@@ -148,9 +148,9 @@ sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-// baterka na zbrani (sídlisko v noci a v búrke) a svetlo najbližšieho ohňa; svetlá sú v scéne stále, aby sa shadery neprekladali
-const torch = new THREE.SpotLight(0xfff1d8, 0, 42, 0.46, 0.6, 1.2), fireLight = new THREE.PointLight(0xff7a2a, 0, 18, 1.5);
-scene.add(torch, torch.target, fireLight);
+// baterka na zbrani (sídlisko v noci a v búrke), svetlo najbližšieho ohňa a najbližšej lampy; svetlá sú v scéne stále, aby sa shadery neprekladali
+const torch = new THREE.SpotLight(0xfff1d8, 0, 42, 0.46, 0.6, 1.2), fireLight = new THREE.PointLight(0xff7a2a, 0, 18, 1.5), lampLight = new THREE.PointLight(0xffc46a, 0, 14, 1.5);
+scene.add(torch, torch.target, fireLight, lampLight);
 // obloha: kupola s prechodom od obzoru (farba hmly) k tmavšiemu zenitu + slnko; ide s kamerou
 const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 16, 10), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
 sky.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sky.geometry.attributes.position.count * 3), 3));
@@ -557,12 +557,12 @@ const bulbMat = new THREE.MeshBasicMaterial({ color: 0xd8d8cc });
 const haloMat = new THREE.PointsMaterial({ map: glowTex, color: 0xffd98a, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffc46a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const firePoolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xff7a30, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-let lampFx = [], lampFlick = null, FIRES = []; // lampFlick = materiály blikajúcich lámp; FIRES = ohne na mape (sudy, vraky)
+let lampFx = [], lampFlick = null, FIRES = [], LAMPS = []; // lampFlick = materiály blikajúcich lámp; FIRES = ohne na mape (sudy, vraky); LAMPS = [x, y, z, bliká] svietiacich lámp
 function decorate(group) {
   let seed = 7;
   const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const J = MAP.render, solid = [], flat = [], LS = { bulbs: [], lit: [] }, LF = { bulbs: [], lit: [] }, fy = J ? 0.11 : 0.03, C = [-51, -17, 17, 51];
-  FIRES = [];
+  FIRES = []; LAMPS = [];
   const box = (hex, w, h, d, x, y, z, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); solid.push(colGeo(g.translate(x, y, z), hex)); };
   const ball = (hex, r, x, y, z, sy = 1) => solid.push(colGeo(new THREE.SphereGeometry(r, 6, 4).scale(1, sy, 1).translate(x, y, z), hex));
   const mark = (hex, w, l, x, z, ry = 0, y = fy) => flat.push(colGeo(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(ry).translate(x, y, z), hex));
@@ -579,7 +579,7 @@ function decorate(group) {
     const st = MAP.zombie ? R() : 1; // sídlisko: štvrtina lámp je rozbitá, pätina bliká
     if (st < 0.25) { box(0x55554f, 0.3, 0.08, 0.5, hx, 5.13, hz, ry); return; }
     const L = st < 0.45 ? LF : LS;
-    L.bulbs.push(new THREE.BoxGeometry(0.3, 0.08, 0.5).rotateY(ry).translate(hx, 5.13, hz)); L.lit.push(hx, 5.05, hz);
+    L.bulbs.push(new THREE.BoxGeometry(0.3, 0.08, 0.5).rotateY(ry).translate(hx, 5.13, hz)); L.lit.push(hx, 5.05, hz); LAMPS.push([hx, 5.05, hz, L === LF]);
   };
   const tree = (x, z) => {
     const k = 0.8 + R() * 0.5, c = TREE[Math.floor(R() * 3)];
@@ -988,10 +988,7 @@ function useVehicle() {
   if (!v) return;
   if (role === 'guest') send({ t: 'enter', v: v.id }); else tryEnter(v, me.id);
 }
-function exitVehicle() {
-  const v = myVeh();
-  if (!v) return;
-  me.inVeh = null;
+function exitSpot(v) { // kde vystúpi hráč aj bot
   const c = Math.cos(v.yaw), s = Math.sin(v.yaw), around = BOXES.concat([vehBox(v)]);
   let spot = [v.x, v.y + v.h + 0.1, v.z]; // vystúp vľavo, vpravo, vzadu, inak na strechu
   for (const off of [v.r + 0.9, v.r + 2.2]) {
@@ -999,7 +996,13 @@ function exitVehicle() {
     if (f) { spot = [v.x + f[0], v.y, v.z + f[1]]; break; }
   }
   const L = MAP.half - 2; // zo stíhačky nad okrajom vyskočíš späť do mapy
-  [me.x, me.y, me.z] = [clamp(spot[0], -L, L), spot[1], clamp(spot[2], -L, L)];
+  return [clamp(spot[0], -L, L), spot[1], clamp(spot[2], -L, L)];
+}
+function exitVehicle() {
+  const v = myVeh();
+  if (!v) return;
+  me.inVeh = null;
+  [me.x, me.y, me.z] = exitSpot(v);
   me.vy = 0;
   if (role === 'guest') { v.driver = null; send({ t: 'exit', v: v.id, s: vehPack(v) }); setControls(); }
   else setDriver(v, null);
@@ -1047,8 +1050,8 @@ function driveVeh(v, dt, idle) {
   me.x = v.x; me.y = v.y + T.seat; me.z = v.z;
 }
 function groundVeh(v, dt, thr, steer, idle) {
-  const tank = v.type === 'tank', max = tank ? 11 : 30, acc = tank ? 6 : 15, sp0 = v.speed;
-  const hb = !tank && !idle && input.up; // ručná brzda (SKOK / medzerník): zadok sa šmykne
+  const tank = v.type === 'tank', max = tank ? 11 : 30, acc = tank ? 6 : 15, sp0 = v.speed, mine = !!me && v.driver === me.id; // !mine = šoféruje bot
+  const hb = mine && !tank && !idle && input.up; // ručná brzda (SKOK / medzerník): zadok sa šmykne
   if (hb) v.speed *= Math.max(0, 1 - 1.6 * dt);
   else if (thr) v.speed += thr * acc * dt * (thr * v.speed < 0 ? 2.5 : 1 - 0.6 * Math.abs(v.speed) / max); // čím rýchlejšie, tým pomalšie zrýchľuje
   else v.speed *= Math.max(0, 1 - (idle ? 2 : 0.7) * dt);
@@ -1058,7 +1061,7 @@ function groundVeh(v, dt, thr, steer, idle) {
   v.yaw -= turn;
   v.slip = tank ? 0 : ((v.slip || 0) - (turn / Math.max(dt, 1e-3)) * v.speed * dt * 0.9) * Math.max(0, 1 - (hb ? 1.2 : 5) * dt);
   if (Math.abs(v.slip) > 3 && v.onGround && Math.random() < dt * 30) burst([v.x + Math.sin(v.yaw) * 1.6, v.y + 0.1, v.z + Math.cos(v.yaw) * 1.6], 0xc8c0b0, 1, 0.5, 0.5, 0.7, -0.4, 1.2); // dym spod kolies
-  if (!idle && !tank && Math.abs(v.speed) > 3) me.yaw += angDiff(me.yaw, v.yaw) * Math.min(1, dt * 2.2); // kamera sa sama stáča za autom
+  if (mine && !idle && !tank && Math.abs(v.speed) > 3) me.yaw += angDiff(me.yaw, v.yaw) * Math.min(1, dt * 2.2); // kamera sa sama stáča za autom
   v.vy = Math.max(v.vy - 22 * dt, -40);
   const sp = v.speed, sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), sl = v.slip || 0;
   if (moveBody(v, (-sy * sp + cy * sl) * dt, v.vy * dt, (-cy * sp - sy * sl) * dt, colFor(v))) {
@@ -1084,18 +1087,18 @@ function aimTurret(v, dt, rate, lo, hi, eyeH) {
   v.tup = lerp(v.tup, clamp(Math.atan2(dy, Math.hypot(dx, dz)), lo, hi), Math.min(1, dt * 4 * rate));
 }
 function ram(v, w) {
-  const b = vehBox(v);
+  const b = vehBox(v), d = ents.get(v.driver) || me; // šofér: hráč alebo bot
   for (const e of ents.values()) {
-    if (!e.alive || e.inVeh || e.team === me.team || now < (e.rammed || 0)) continue;
+    if (!e.alive || e.inVeh || e === d || e.team === d.team || now < (e.rammed || 0)) continue;
     if (e.x > b.min[0] - 0.6 && e.x < b.max[0] + 0.6 && e.z > b.min[2] - 0.6 && e.z < b.max[2] + 0.6 && e.y < b.max[1] + 0.5 && e.y + 1.8 > b.min[1]) {
       e.rammed = now + 0.3;
       e.imp = [-Math.sin(v.yaw) * v.speed * 0.6, 4, -Math.cos(v.yaw) * v.speed * 0.6]; e.impT = now; // zrazený odletí v smere jazdy
-      hitEnt(e, 400, me.id, false, w);
+      hitEnt(e, 400, d.id, false, w);
       bloodHit(e, [e.x, e.y + 1, e.z], true); burst([e.x, e.y + 1, e.z], 0x8a0a0a, 14, 5, 0.14, 0.8, 12);
-      v.blood = Math.min(3, (v.blood || 0) + 1); sfx('knife', 1); // auto ostane od krvi, kým sa neobnoví
+      v.blood = Math.min(3, (v.blood || 0) + 1); if (d === me) sfx('knife', 1); // auto ostane od krvi, kým sa neobnoví
       const big = e.isZombie && (e.zk === 2 || e.zk === 4); // obra a bossa nezrazíš: auto zastane ako o stenu, on odletí kúsok
       v.speed *= big ? 0.25 : 0.92;
-      if (big) { v.slip = 0; shake = Math.max(shake, 0.6); }
+      if (big) { v.slip = 0; if (d === me) shake = Math.max(shake, 0.6); }
     }
   }
 }
@@ -1432,6 +1435,11 @@ function tickHorror(dt) {
   const on = horrorOn(), lit = on && horror.torch && !!me?.alive && !me.inVeh && state !== 'menu', c = camera.position;
   ash.visible = on && weather !== 'rain'; flames.p.visible = smoke.p.visible = on; eyeGlow.visible = on && weather !== 'day';
   torch.intensity = lit ? 34 : 0;
+  const flick = Math.sin(now * 13) * Math.sin(now * 3.7 + 2) > -0.25 ? 1 : 0.08; // blikajúce lampy (žiarovka, kruh na zemi aj svetlo)
+  let lp = null, ld = 40; // lampa najbližšie ku kamere svieti naozaj, aby osvetlila postavy pod ňou (kruh na zemi je len obrázok)
+  if (weather !== 'day') for (const l of LAMPS) { const d = Math.abs(l[0] - c.x) + Math.abs(l[2] - c.z); if (d < ld) { ld = d; lp = l; } }
+  lampLight.intensity = lp ? 9 * (lp[3] ? flick : 1) : 0;
+  if (lp) lampLight.position.set(lp[0], lp[1] - 0.5, lp[2]);
   if (!on) { fireLight.intensity = 0; return; }
   if (eyeGlow.visible) {
     const p = eyeGlow.geometry.attributes.position;
@@ -1470,7 +1478,7 @@ function tickHorror(dt) {
   fireLight.intensity = near ? (weather === 'day' ? 5 : 10) * fk : 0;
   if (near) fireLight.position.set(near.x, near.y + 1.3, near.z);
   firePoolMat.opacity = (weather === 'day' ? 0.4 : 0.85) * fk;
-  if (lampFlick) { const k = Math.sin(now * 13) * Math.sin(now * 3.7 + 2) > -0.25 ? 1 : 0.08; lampFlick[0].color.copy(bulbMat.color).multiplyScalar(k > 0.5 ? 1 : 0.35); lampFlick[1].opacity = poolMat.opacity * k; lampFlick[2].opacity = haloMat.opacity * k; }
+  if (lampFlick) { const k = flick; lampFlick[0].color.copy(bulbMat.color).multiplyScalar(k > 0.5 ? 1 : 0.35); lampFlick[1].opacity = poolMat.opacity * k; lampFlick[2].opacity = haloMat.opacity * k; }
   if (weather === 'rain') { // blesk: dva záblesky, hrom o chvíľu
     if (now > horror.boltAt) { horror.boltT = now; horror.boltAt = now + rnd(10, 24); horror.thunderAt = now + rnd(0.4, 2); }
     const t = now - horror.boltT, k = t < 0.07 ? 1 : t < 0.15 ? 0.15 : t < 0.24 ? 0.75 : Math.max(0, 0.75 - (t - 0.24) * 3);
@@ -1943,6 +1951,31 @@ function huntGoal(b) {
   if (foes.length && Math.random() < 0.6) { const f = foes[(Math.random() * foes.length) | 0]; return [f.x + rnd(-6, 6), f.z + rnd(-6, 6)]; }
   return randomFree(GRID);
 }
+// boti a autá: na dlhú cestu si bot vezme voľné auto do 30 m, jazdí po ceste z mriežky (max ~13 m/s, nech nehavaruje),
+// vystúpi pri cieli, pri nepriateľovi do 30 m, po 45 s alebo keď auto zničia; zrazených nepriateľov zabije ako hráč
+function carFor(b) {
+  if (b.inVeh || now < (b.carCool || 0) || !b.goal || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.z) < 60) return null;
+  let best = null, bd = 30;
+  for (const v of vehicles.values()) { const d = Math.hypot(v.x - b.x, v.z - b.z); if (v.type === 'car' && v.alive && !v.driver && d < bd) { bd = d; best = v; } }
+  return best;
+}
+function botDrive(b, v, dt) {
+  const T = b.vis && b.target ? [b.target.x, b.target.z] : b.goal, far = T ? Math.hypot(T[0] - v.x, T[1] - v.z) : 0;
+  if (!T || far < 14 || (b.vis && far < 30) || now > b.carUntil) { // vystúpi
+    [b.x, b.y, b.z] = exitSpot(v); b.vy = 0; b.path = null; b.carCool = now + 20;
+    setDriver(v, null);
+    return;
+  }
+  if (!b.path?.length || now > b.repath) { b.path = findPath(GRID, v.x, v.z, T[0], T[1]) || []; b.repath = now + 2; }
+  while (b.path.length > 1 && Math.hypot(b.path[0][0] - v.x, b.path[0][1] - v.z) < 5) b.path.shift();
+  const [tx, tz] = b.path[0] || T, err = angDiff(v.yaw, Math.atan2(-(tx - v.x), -(tz - v.z)));
+  let thr = v.speed > 13 ? 0 : Math.abs(err) > 1.1 ? 0.35 : 1, steer = clamp(-err * 2.5, -1, 1);
+  if (now < (b.backT || 0)) { thr = -1; steer = -steer; } // cúva zo zaseknutia (pri cúvaní sa volant točí naopak)
+  else if (Math.abs(v.speed) < 1.5) { if ((b.vstuck = (b.vstuck || 0) + dt) > 1.2) { b.vstuck = 0; b.backT = now + 1.2; } }
+  else b.vstuck = 0;
+  groundVeh(v, dt, thr, steer, false);
+  b.x = v.x; b.y = v.y + VT[v.type].seat; b.z = v.z; b.yaw = v.yaw; b.moving = true;
+}
 function updateBot(b, dt) {
   const D = DIFF[match.diff] || DIFF[1];
   b.think = (b.think || 0) - dt;
@@ -1960,11 +1993,23 @@ function updateBot(b, dt) {
     } else {
       b.vis = false;
       if (!b.path || !b.path.length || now > b.repath) {
-        if (!b.goal || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.z) < 2 || Math.random() < 0.3) b.goal = huntGoal(b);
+        if (!b.goal || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.z) < 2 || Math.random() < 0.3) {
+          b.goal = huntGoal(b); b.car = carFor(b);
+          if (b.car) { b.trip = b.goal; b.goal = [b.car.x, b.car.z]; } // ďaleko: najprv k autu
+        }
         b.path = findPath(GRID, b.x, b.z, b.goal[0], b.goal[1]) || [];
         b.repath = now + rnd(2, 4);
         if (!b.path.length) b.goal = null;
       }
+    }
+  }
+  if (b.inVeh) { const v = vehicles.get(b.inVeh); if (v) botDrive(b, v, dt); else b.inVeh = null; return; }
+  if (b.car && !b.vis) { // došiel k autu: nasadne a ide k pôvodnému cieľu
+    const v = b.car;
+    if (!v.alive || v.driver) b.car = null;
+    else if (Math.hypot(v.x - b.x, v.z - b.z) < v.r + 2 && Math.abs(v.y - b.y) < 2) {
+      b.car = null; tryEnter(v, b.id);
+      if (b.inVeh) { b.goal = b.trip; b.path = null; b.carUntil = now + 45; return; }
     }
   }
   let mx = 0, mz = 0, speed = 5;
@@ -2200,7 +2245,9 @@ function storyTargets() { // miesta misií na mape (u oboch hráčov rovnaké)
     const reach = (x, z) => { const i = Math.floor(x + GRID.half), j = Math.floor(z + GRID.half); return i >= 0 && j >= 0 && i < GRID.n && j < GRID.n && F[i * GRID.n + j] < 65535; };
     const free = ([x, z], r = 0.8) => { for (let d = 0; d < 30; d++) for (let a = 0; a < (d ? 16 : 1); a++) { const px = x + Math.cos((a * Math.PI) / 8) * d, pz = z + Math.sin((a * Math.PI) / 8) * d; if (!blockedAt(BOXES, px, pz, r) && reach(px, pz)) return { x: px, z: pz }; } return { x, z }; };
     const heli = MAP.vehicles.find((v) => v.type === 'heli'), bas = (P.bastions || []).slice().sort((a, b) => Math.abs(dS(a) - 110) - Math.abs(dS(b) - 110))[0] || sq;
-    story.T = { lz: heli ? { x: heli.x, z: heli.z } : free(sq, 4), townhall: free(P.townHall || sq), tower: free(P.churchTower || sq), column: free(P.plagueColumn || sq), bastion: free(bas) };
+    const k = Math.min(1, 50 / (dS(bas) || 1)); // gate = štart misie Bašta: 50 m od bašty smerom k námestiu (zo spawnu je to 200 m behu)
+    story.T = { lz: heli ? { x: heli.x, z: heli.z } : free(sq, 4), townhall: free(P.townHall || sq), tower: free(P.churchTower || sq), column: free(P.plagueColumn || sq), bastion: free(bas),
+      gate: free([bas[0] + (sq[0] - bas[0]) * k, bas[1] + (sq[1] - bas[1]) * k], 2) };
     return;
   }
   const B = MAP.base, J = MAP.render, bb = J.buildings.find((g) => g.id === J.pois.baseBuildingId), dB = (p) => Math.hypot(p[0] - B[0], p[1] - B[1]);
@@ -2714,6 +2761,7 @@ function endMatch() {
   showEnd();
 }
 function showEnd() {
+  layoutOff();
   const first = state !== 'end';
   state = 'end';
   document.exitPointerLock?.();
@@ -2739,6 +2787,7 @@ function showEnd() {
   show('end');
 }
 function showPause() {
+  layoutOff();
   if (state !== 'play') return;
   paused = role === 'solo';
   Object.assign(input, { fire: false, ads: false, up: false, down: false, alt: false });
@@ -2766,7 +2815,7 @@ function netFail(msg) {
 async function hostGame() {
   role = 'host'; state = 'lobby'; guestName = null;
   $('lobT').textContent = 'Kód hry'; $('lobCode').textContent = '····';
-  $('lobMap').textContent = 'Mapa: ' + MAPS[cfg.map].name;
+  $('lobMap').textContent = storyPick != null ? `Príbeh: ${storyPick + 1}. ${CAMPAIGN[storyPick].name}` : 'Mapa: ' + MAPS[cfg.map].name;
   $('bShare').classList.remove('hidden'); $('bStart').classList.remove('hidden');
   $('lobS').textContent = 'Pripájam sa na server…';
   show('lobby');
@@ -3226,6 +3275,7 @@ function update(dt) {
       continue;
     }
     if (!v.alive) { if (role !== 'guest' && v.respawnAt && now >= v.respawnAt) resetVeh(v); continue; }
+    if (ents.get(v.driver)?.isBot) continue; // auto s botom riadi updateBot (botDrive)
     driveVeh(v, dt, !(me && v.driver === me.id));
   }
   for (const e of ents.values()) {
@@ -3349,6 +3399,39 @@ $('tutT').innerHTML = (TOUCH
 }
 const applyBtn = () => document.documentElement.style.setProperty('--bs', clamp(+cfg.btn || 1, 0.7, 1.5));
 applyBtn();
+// rozloženie tlačidiel na mobile: v pauze „Presunúť tlačidlá“, tlačidlo sa ťahá prstom; stred sa uloží ako podiel šírky a výšky obrazovky (cfg.pos)
+let layoutOn = false, drag = null;
+function applyPos() {
+  for (const el of document.querySelectorAll('#touch .tb')) {
+    const p = cfg.pos?.[el.id];
+    el.classList.toggle('moved', !!p);
+    el.style.left = p ? p[0] * 100 + '%' : ''; el.style.top = p ? p[1] * 100 + '%' : '';
+  }
+}
+function layoutOff() { // HOTOVO, pauza (aj po prepnutí aplikácie) alebo koniec hry
+  if (!layoutOn) return;
+  layoutOn = false; drag = null;
+  document.body.classList.remove('layout'); $('layout').classList.add('hidden');
+  saveCfg();
+}
+document.addEventListener('pointerdown', (ev) => { // v režime rozloženia dotyk nejde do hry
+  if (!layoutOn) return;
+  if (state !== 'play') { layoutOff(); return; } // hra medzitým skončila
+  if (ev.target.closest?.('#layout')) return; // HOTOVO a PÔVODNÉ
+  ev.stopImmediatePropagation();
+  const el = ev.target.closest?.('#touch .tb');
+  if (el) drag = { el, id: ev.pointerId };
+}, true);
+document.addEventListener('pointermove', (ev) => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  (cfg.pos ||= {})[drag.el.id] = [+clamp(ev.clientX / innerWidth, 0.04, 0.96).toFixed(3), +clamp(ev.clientY / innerHeight, 0.06, 0.94).toFixed(3)];
+  applyPos();
+}, true);
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (ev) => { if (drag?.id === ev.pointerId) drag = null; }, true);
+$('bLayout').onclick = () => { layoutOn = true; drag = null; document.body.classList.add('layout'); $('layout').classList.remove('hidden'); show(null); };
+$('bLayOk').onclick = showPause; // pauza vypne rozloženie a uloží ho
+$('bLayReset').onclick = () => { delete cfg.pos; applyPos(); };
+applyPos();
 $('bHost').onclick = () => { prep(); storyPick = null; hostGame(); };
 // príbeh: výber misie, hrať sám alebo so švagrom (hostiteľ vytvorí hru, švagor sa pripojí kódom)
 const storyOpen = () => clamp(+localStorage.getItem('svagor_story') || 1, 1, CAMPAIGN.length); // koľko misií je odomknutých

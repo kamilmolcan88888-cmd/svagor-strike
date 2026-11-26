@@ -385,12 +385,13 @@ export function osmMap(J) {
   const half = J.half, b = arena(half, J.ground === 'grass' ? 'grass' : 'asphalt', 5, 160).map((q) => (q.k === 'outer' ? { ...q, hide: 1 } : q));
   // OSM na sídlisku nemá poschodia: veľký obytný blok = panelák (4 poschodia, plochá strecha)
   if (J.pois?.baseBuildingId) for (const g of J.buildings) if (g.kind === 'other' && polyArea(g.poly) >= 280) Object.assign(g, { kind: 'bytovka', h: Math.max(g.h, 13), roof: 'flat' });
-  const baseId = J.pois?.baseBuildingId, homes = baseId ? J.buildings.filter((g) => isHome(g, baseId)) : []; // úkryty len na mape proti horde
+  const baseId = J.pois?.baseBuildingId, homes = J.buildings.filter((g) => isHome(g, baseId)); // malé domy sú úkryty na každej mape z OSM
   for (const g of J.buildings) if (!homes.includes(g)) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
   const segs = (J.roads || []).flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i], p, r.w]));
   const roadD = (x, z) => segs.reduce((m, s) => Math.min(m, distSeg(x, z, s[0], s[1]) - s[2] / 2), 1e9);
-  const houses = [];
-  for (const g of homes) { const h = houseBoxes(g, b, roadD); if (h) houses.push(h); else bldBoxes(g.poly, g.h, 'bld', b); }
+  let houses = [];
+  const spans = []; // ktoré boxy patria ktorému domu (na neskoršie zaplnenie)
+  for (const g of homes) { const n = b.length, h = houseBoxes(g, b, roadD); if (h) { houses.push(h); spans.push([g, n, b.length, h]); } else bldBoxes(g.poly, g.h, 'bld', b); }
   if (!J.trees?.length) J.trees = scatterTrees(J, b, houses);
   for (const [x, z] of J.trees) b.push({ ...B(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25, 'trunk'), hide: 1 });
   const P = J.pois || {};
@@ -404,7 +405,15 @@ export function osmMap(J) {
   const yaw0 = P.orkucany && P.base ? Math.atan2(-(P.orkucany[0] - P.base[0]), -(P.orkucany[1] - P.base[1])) : 0;
   for (const v of vehicles) if (v.type === 'mg') v.yaw = yaw0; // guľomety mieria k Orkucanom
   // dáta z OSM nie sú dokonalé: nechaj len body vnútri mapy, mimo prekážok a dosiahnuteľné pešo z hlavného miesta
-  const G = buildGrid(b, half), home = (P.playerSpawns || [])[0] || P.base || P.square || [0, 0], F = flowField(G, [home]);
+  const home = (P.playerSpawns || [])[0] || P.base || P.square || [0, 0];
+  let G = buildGrid(b, half), F = flowField(G, [home]);
+  const cell = (x, z) => F[Math.floor(x + half) * G.n + Math.floor(z + half)];
+  const shut = spans.filter(([, , , [x0, z0, x1, z1]]) => cell((x0 + x1) / 2, (z0 + z1) / 2) === 65535); // dvere do uzavretého dvora: dom bude plný
+  if (shut.length) {
+    for (const [g, n0, n1] of shut.reverse()) { const s = []; delete g.enter; bldBoxes(g.poly, g.h, 'bld', s); b.splice(n0, n1 - n0, ...s); }
+    houses = houses.filter((h) => !shut.some((s) => s[3] === h));
+    G = buildGrid(b, half); F = flowField(G, [home]);
+  }
   const ok = ([x, z]) => Math.abs(x) < half - 4 && Math.abs(z) < half - 4 && !blockedAt(b, x, z, 0.8) && F[Math.floor(x + half) * G.n + Math.floor(z + half)] < 65535;
   const keep = (l) => (l || []).filter(ok);
   const spawns = keep(P.spawns);

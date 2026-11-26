@@ -63,7 +63,7 @@ export const LINES = {
 };
 
 // miesta, na ktoré môžu misie odkazovať (game.js ich nájde na mape): sídlisko = kapitola 1, námestie v Sabinove = kapitola 2
-export const TARGETS = { komenskeho: ['base', 'roof', 'house:1', 'house:2', 'wreck', 'heli'], sabinov: ['lz', 'townhall', 'tower', 'column', 'bastion'] };
+export const TARGETS = { komenskeho: ['base', 'roof', 'house:1', 'house:2', 'wreck', 'heli'], sabinov: ['lz', 'townhall', 'tower', 'column', 'bastion', 'gate'] };
 
 // ciele: goto (dôjdi, all = všetci), kill (zabi n), hold (vydrž t sekúnd v kruhu), fetch (vezmi vec z from a dones do to)
 // spawn: [každých koľko sekúnd príde zombík, najviac naraz]; kinds: druhy zombíkov (0 zombík, 1 bežec, 2 obor, 3 pľuvač); boss: príde boss
@@ -135,7 +135,7 @@ export const CAMPAIGN = [
     ],
   },
   {
-    chapter: 2, map: 'sabinov', name: 'Bašta', desc: 'Odkiaľ vychádzajú? Spoza hradieb.', weather: 'night', kinds: [0, 1, 1, 2, 3],
+    chapter: 2, map: 'sabinov', name: 'Bašta', desc: 'Odkiaľ vychádzajú? Spoza hradieb.', weather: 'night', start: 'gate', kinds: [0, 1, 1, 2, 3],
     intro: 'Mestské hradby. Odtiaľ vychádzajú.', end: ['m9c'],
     steps: [
       { say: ['m9a'], goal: 'goto', at: 'bastion', r: 10, text: 'Dostaň sa k bašte', spawn: [3, 9], mood: 'tension' },
