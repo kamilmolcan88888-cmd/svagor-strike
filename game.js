@@ -1576,7 +1576,7 @@ function audioInit() {
       NOISE = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
       const d = NOISE.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      music = createMusic(AC); music.volume(cfg.music); music.load('hudba/');
+      music = createMusic(AC); music.volume(cfg.music); music.load('hudba/'); loadSamples('zvuky/');
     }
     AC.resume();
   } catch { AC = null; }
@@ -1642,8 +1642,20 @@ function sfx(name, vol = 1) {
   if (!AC || vol <= 0.02) return;
   sfxOut = master;
   if (p && AC.createStereoPanner) { sfxOut = AC.createStereoPanner(); sfxOut.pan.value = p; sfxOut.connect(master); }
-  SFX[name](vol);
+  const S = SAMPLES[name];
+  if (S) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = S.b[(Math.random() * S.b.length) | 0]; s.playbackRate.value = rnd(0.94, 1.06); g.gain.value = vol * S.g; s.connect(g).connect(sfxOut); s.start(); }
+  else SFX[name](vol);
   sfxOut = master;
+}
+// nahrané zvuky (zvuky/zoznam.json z AI-zvuk): { "ar": { "g": hlasitosť, "f": ["ar1.mp3", "ar2.mp3"] } }; čo chýba alebo sa nenačíta, hrá syntéza zo SFX
+const SAMPLES = {};
+async function loadSamples(base) {
+  let list;
+  try { list = await (await fetch(base + 'zoznam.json')).json(); } catch { return; }
+  for (const [k, e] of Object.entries(list)) {
+    if (!SFX[k] || !Array.isArray(e?.f)) continue;
+    Promise.all(e.f.map(async (f) => AC.decodeAudioData(await (await fetch(base + f)).arrayBuffer()))).then((b) => { SAMPLES[k] = { g: +e.g || 1, b }; }, () => {});
+  }
 }
 // pomôcky pre dlhšie zvuky: oscilátor, kmitanie výšky a hlasitosť, ktorá sa zdvihne a doznie
 function osc(type, f, t, dur) { const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur); return o; }
@@ -3997,5 +4009,5 @@ window.__game = {
   },
   ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
-  get code() { return roomCode; }, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh,
+  get code() { return roomCode; }, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };
