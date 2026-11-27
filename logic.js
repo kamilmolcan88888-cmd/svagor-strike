@@ -285,6 +285,39 @@ function horrorProps(J, base, b, vehicles, segs) {
   return out;
 }
 
+// zátarasy na prístupových cestách 50–80 m od základne: betónové zábrany naprieč cestou s medzerou na jedného (úzke miesto pre hordu, kryt pre hráčov),
+// pri medzere horiaci sud; zábrany rozbije výbuch alebo obor
+function roadblocks(J, base, b, vehicles, segs) {
+  const r = rng(29), [x0, z0, x1, z1] = bbox(base.poly), bc = [(x0 + x1) / 2, (z0 + z1) / 2], out = [], spots = [];
+  const pts = [...(J.pois?.playerSpawns || []), ...(J.pois?.spawns || [])];
+  const ok = (x, z, rr) => Math.abs(x) < J.half - 6 && Math.abs(z) < J.half - 6 && !blockedAt(b, x, z, rr) && !vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 7) && !pts.some(([a, c]) => Math.hypot(a - x, c - z) < 4);
+  for (const [p, q, w] of segs) { // miesta, kde cesta pretína prstenec okolo základne
+    if (w < 5) continue;
+    const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
+    if (l < 4 || Math.min(Math.abs(dx), Math.abs(dz)) / l > 0.34) continue; // len cesty zhruba pozdĺž osí (zábrany sú kvádre)
+    for (let t = 0; t <= l; t += 2) {
+      const x = p[0] + (dx * t) / l, z = p[1] + (dz * t) / l, d = Math.hypot(x - bc[0], z - bc[1]);
+      if (d >= 50 && d <= 80) { spots.push([Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.abs(dx) > Math.abs(dz), w]); break; }
+    }
+  }
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; } // náhodne, ale u oboch hráčov rovnako
+  for (const [x, z, along, w] of spots) {
+    if (out.length >= 5 || out.some((o) => Math.hypot(o.x - x, o.z - z) < 30)) continue;
+    const n = Math.max(3, Math.round(w / 2)), gap = Math.floor(r() * n), half = (n * 2) / 2, blocks = [];
+    for (let k = 0; k < n; k++) { // zábrany 2 m dlhé, 0,6 m hrubé, 0,9 m vysoké; jedna chýba = medzera
+      if (k === gap) continue;
+      const o = -half + k * 2;
+      blocks.push(along ? B(x - 0.3, 0, z + o, x + 0.3, 0.9, z + o + 1.9) : B(x + o, 0, z - 0.3, x + o + 1.9, 0.9, z + 0.3));
+    }
+    if (!blocks.every((q) => ok((q.min[0] + q.max[0]) / 2, (q.min[2] + q.max[2]) / 2, 0.9))) continue;
+    for (const q of blocks) b.push({ ...q, k: 'low', c: 0xc9c3b4 });
+    const go = -half + gap * 2 + 1, [bx, bz] = along ? [x - 1.2, z + go] : [x + go, z - 1.2]; // sud za zábranou pri medzere
+    if (ok(bx, bz, 0.5)) { b.push({ ...B(bx - 0.3, 0, bz - 0.3, bx + 0.3, 1, bz + 0.3, 'barrel'), hide: 1 }); out.push({ t: 'barrel', x: bx, z: bz, yaw: 0, fire: true }); }
+    else out.push({ t: 'block', x, z }); // len značka pre počet zátarasov
+  }
+  return out.filter((o) => o.t !== 'block');
+}
+
 // najsilnejšia základňa: schody na strechu, zábradlie, HESCO val s bránami, vrecia s pieskom, bunker-veža, guľomety, tank
 function fortify(J, base, b, vehicles) {
   const [bx0, bz0, bx1, bz1] = bbox(base.poly), bh = base.h, ax = bx1 - bx0 >= bz1 - bz0;
@@ -402,7 +435,7 @@ export function osmMap(J) {
   let supply = null;
   const base = J.buildings.find((g) => g.id === P.baseBuildingId);
   let props = [];
-  if (base) { garageSteps(J, b); supply = fortify(J, base, b, vehicles); props = horrorProps(J, base, b, vehicles, segs); }
+  if (base) { garageSteps(J, b); supply = fortify(J, base, b, vehicles); props = horrorProps(J, base, b, vehicles, segs); props.push(...roadblocks(J, base, b, vehicles, segs)); }
   const yaw0 = P.orkucany && P.base ? Math.atan2(-(P.orkucany[0] - P.base[0]), -(P.orkucany[1] - P.base[1])) : 0;
   for (const v of vehicles) if (v.type === 'mg') v.yaw = yaw0; // guľomety mieria k Orkucanom
   // dáta z OSM nie sú dokonalé: nechaj len body vnútri mapy, mimo prekážok a dosiahnuteľné pešo z hlavného miesta
@@ -509,15 +542,30 @@ export function buildMap(id, data) {
 const CELL = 8;
 let stamp = 1;
 export function indexBoxes(boxes, half) {
-  const off = half + 24, n = Math.ceil((2 * off) / CELL), cells = new Array(n * n), big = [];
-  for (const b of boxes) {
-    const i0 = Math.floor((b.min[0] + off) / CELL), i1 = Math.floor((b.max[0] + off) / CELL);
-    const j0 = Math.floor((b.min[2] + off) / CELL), j1 = Math.floor((b.max[2] + off) / CELL);
-    if (i0 < 0 || j0 < 0 || i1 >= n || j1 >= n || (i1 - i0 + 1) * (j1 - j0 + 1) > 80) { big.push(b); continue; }
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) (cells[i * n + j] ||= []).push(b);
-  }
-  boxes.idx = { off, n, cells, big };
+  const off = half + 24, n = Math.ceil((2 * off) / CELL);
+  boxes.idx = { off, n, cells: new Array(n * n), big: [] };
+  for (const b of boxes) idxPut(boxes.idx, b);
   return boxes;
+}
+function idxPut({ off, n, cells, big }, b) {
+  const i0 = Math.floor((b.min[0] + off) / CELL), i1 = Math.floor((b.max[0] + off) / CELL);
+  const j0 = Math.floor((b.min[2] + off) / CELL), j1 = Math.floor((b.max[2] + off) / CELL);
+  if (i0 < 0 || j0 < 0 || i1 >= n || j1 >= n || (i1 - i0 + 1) * (j1 - j0 + 1) > 80) { big.push(b); return; }
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) (cells[i * n + j] ||= []).push(b);
+}
+// nový box do mapy aj do indexu (zvyšok múru po diere od výbuchu)
+export function addBox(boxes, b) { boxes.push(b); if (boxes.idx) idxPut(boxes.idx, b); }
+// vyreže z boxu kocku okolo c (polovičná strana r); vráti zvyšné kusy (bez tenších ako 0,15 m) alebo null, keď sa nedotýkajú
+export function carveBox(b, c, r) {
+  const lo = [0, 1, 2].map((i) => Math.max(b.min[i], c[i] - r)), hi = [0, 1, 2].map((i) => Math.min(b.max[i], c[i] + r));
+  if (lo.some((v, i) => v >= hi[i])) return null;
+  const parts = [], mn = b.min.slice(), mx = b.max.slice();
+  for (const i of [0, 2, 1]) { // najprv do strán, potom ostane múr pod dierou a nad ňou
+    if (lo[i] - mn[i] > 0.15) { const q = { min: mn.slice(), max: mx.slice() }; q.max[i] = lo[i]; parts.push(q); }
+    if (mx[i] - hi[i] > 0.15) { const q = { min: mn.slice(), max: mx.slice() }; q.min[i] = hi[i]; parts.push(q); }
+    mn[i] = lo[i]; mx[i] = hi[i];
+  }
+  return parts;
 }
 // statické boxy + pohyblivé (vozidlá) bez kopírovania celej mapy
 export const withExtra = (boxes, extra) => (boxes.idx ? Object.assign([], { idx: boxes.idx, extra }) : boxes.concat(extra));
@@ -733,6 +781,21 @@ export function openSpots(G, home, max = 6) {
     if (d >= 45 && d <= far && spots.every((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) >= 35)) spots.push(p);
   }
   return { spots, D };
+}
+
+// body na prstenci okolo domova po n smeroch (0 = sever = −z, ďalej v smere hodinových ručičiek): aspoň 2 m od prekážky (D z openSpots),
+// dosiahnuteľné pešo; v každom smere najviac `per` bodov aspoň 12 m od seba, najďalej od domova prvé. Smery útoku hordy a obchádzky okolo základne.
+export function ringSpots(G, D, home, r0, r1, n = 8, per = 4) {
+  const { g, n: N, half } = G, F = flowField(G, [home]), out = Array.from({ length: n }, () => []), cand = [];
+  for (let c = 0; c < N * N; c++) {
+    if (g[c] || D[c] < 2 || F[c] === 65535) continue;
+    const x = ((c / N) | 0) - half + 0.5, z = (c % N) - half + 0.5, dx = x - home[0], dz = z - home[1], d = Math.hypot(dx, dz);
+    if (d < r0 || d > r1 || Math.abs(x) > half - 8 || Math.abs(z) > half - 8) continue;
+    cand.push([x, z, d, ((Math.round(Math.atan2(dx, -dz) / ((2 * Math.PI) / n)) % n) + n) % n, c]);
+  }
+  cand.sort((a, b) => b[2] - a[2] || a[4] - b[4]); // pri zhode podľa bunky, aby to vyšlo u oboch hráčov rovnako
+  for (const [x, z, , s] of cand) { const L = out[s]; if (L.length < per && L.every((p) => Math.hypot(p[0] - x, p[1] - z) >= 12)) L.push([x, z]); }
+  return out;
 }
 
 export function randomFree({ g, n, half }) {
