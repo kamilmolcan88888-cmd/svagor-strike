@@ -210,7 +210,7 @@ export const CAMPAIGN = [
     intro: 'Sídlisko, dážď. Z pivnice sa ozýva búchanie.', end: ['m14c', 'm14d'],
     steps: [
       { say: ['m14a'], goal: 'fetch', from: 'wreck', to: 'base', r: 16, item: 'kanister', text: 'Nájdi kanister pri vraku', carry: 'Dones kanister na základňu', spawn: [2.4, 10], mood: 'fight' },
-      { say: ['m14b'], goal: 'hold', at: 'base', r: 16, t: 75, text: 'Vydrž, kým sa otvoria dvere krytu', spawn: [1.3, 15], mood: 'fight' },
+      { say: ['m14b'], goal: 'hold', at: 'base', r: 16, t: 60, text: 'Vydrž, kým sa otvoria dvere krytu', spawn: [1.5, 12], mood: 'fight' }, // pri 75 s a 15 zombíkoch bola ťažšia než finále s titanom
     ],
   },
   {

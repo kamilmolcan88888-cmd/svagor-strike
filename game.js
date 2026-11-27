@@ -1691,31 +1691,31 @@ const distVol = (x, z, base, range = 120) => {
 };
 
 // ---------- efekty ----------
-const parts = [];
-for (let i = 0; i < 300; i++) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false }));
-  s.visible = false; scene.add(s); parts.push({ s, life: 0 });
-}
-let pi = 0;
+// iskry, prach, krv a dym: dve skupiny bodov (bežné a žiariace) = 2 vykreslenia namiesto až 300 spritov; každá častica má vlastnú veľkosť (psize)
+const PARTS = [false, true].map((add) => {
+  const m = new THREE.PointsMaterial({ map: glowTex, size: 1.25, vertexColors: true, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }); // 1,25 ≈ veľkosť spritu pri zornom uhle 78°
+  m.onBeforeCompile = (s) => { s.vertexShader = 'attribute float psize;\n' + s.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * psize;'); };
+  const S = ptsPool(300, 4, m);
+  S.sz = new THREE.BufferAttribute(new Float32Array(S.n), 1); S.p.geometry.setAttribute('psize', S.sz);
+  S.c = new Float32Array(S.n * 3); S.gr = new Float32Array(S.n * 3); // farba; veľkosť, rast, gravitácia
+  S.p.visible = true;
+  return S;
+});
+const pCol = new THREE.Color();
 function burst(p, color, n, spd, size, life, grav = 9, grow = 0, add = false) {
+  const S = PARTS[add ? 1 : 0];
+  pCol.setHex(color);
   for (let i = 0; i < n; i++) {
-    const q = parts[pi++ % parts.length], m = q.s.material;
-    q.s.visible = true; q.s.position.set(p[0], p[1], p[2]); q.s.scale.setScalar(size);
-    m.color.setHex(color); m.opacity = 1; m.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
-    q.v = [rnd(-1, 1) * spd, rnd(0, 1) * spd, rnd(-1, 1) * spd];
-    q.life = q.max = life * rnd(0.7, 1.2); q.size = size; q.g = grav; q.grow = grow;
+    const j = S.k % S.n;
+    S.c.set([pCol.r, pCol.g, pCol.b], j * 3); S.gr.set([size, grow, grav], j * 3);
+    emit(S, p[0], p[1], p[2], rnd(-1, 1) * spd, rnd(0, 1) * spd, rnd(-1, 1) * spd, life * rnd(0.7, 1.2));
   }
 }
 function tickParts(dt) {
-  for (const q of parts) {
-    if (q.life <= 0) continue;
-    q.life -= dt;
-    if (q.life <= 0) { q.s.visible = false; continue; }
-    q.v[1] -= q.g * dt;
-    q.s.position.x += q.v[0] * dt; q.s.position.y += q.v[1] * dt; q.s.position.z += q.v[2] * dt;
-    const k = q.life / q.max;
-    q.s.material.opacity = k;
-    if (q.grow) q.s.scale.setScalar(q.size + (1 - k) * q.grow);
+  for (const S of PARTS) {
+    const { c, gr, v } = S, sz = S.sz.array;
+    stepPts(S, dt, (i, k) => { v[i * 3 + 1] -= gr[i * 3 + 2] * dt; S.col.setXYZW(i, c[i * 3], c[i * 3 + 1], c[i * 3 + 2], k); sz[i] = gr[i * 3] + (1 - k) * gr[i * 3 + 1]; });
+    S.sz.needsUpdate = true;
   }
 }
 // ---------- horor na sídlisku: baterka, oheň a dym, popol vo vzduchu, blikajúce lampy, blesky, zvuky z diaľky, srdce ----------
@@ -3598,7 +3598,17 @@ function hud(dt) {
 let miniN = 0;
 
 // ---------- vykresľovanie ----------
+// vzdialenú postavu a pozemné vozidlo (pár pixelov) kreslí jedna spoločná kocka namiesto 5 – 8 dielov; zameranie hranicu posunie ďalej
+const FAR_N = 96, FAR_LOD = 150, farEnts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), FAR_N), farCol = new THREE.Color(), VEH_FAR = new THREE.Color(0x4b5240);
+farEnts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); farEnts.setColorAt(0, farCol); farEnts.count = 0; farEnts.frustumCulled = false; scene.add(farEnts);
+let nFar = 0, lod = FAR_LOD;
+function farBox(x, y, z, yaw, sx, sy, sz, col) {
+  if (nFar >= FAR_N) return;
+  dObj.position.set(x, y, z); dObj.rotation.set(0, yaw, 0); dObj.scale.set(sx, sy, sz); dObj.updateMatrix();
+  farEnts.setMatrixAt(nFar, dObj.matrix); farEnts.setColorAt(nFar++, col);
+}
 function animEnts(dt) {
+  nFar = 0; lod = (FAR_LOD * 78) / camera.fov; // počíta sa tu, animVehicles beží hneď po nej
   for (const e of ents.values()) {
     if (!e.alive && e.wasAlive) { // telo odletí a padne podľa posledného zásahu; ležiaci švagor proti horde ostáva na mieste, aby sa dal zdvihnúť
       const im = now - (e.impT ?? -9) < 1 && !(match.mode === 'zombie' && !e.isZombie) ? e.imp : [0, 0, 0], sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), bk = im[0] * sy + im[2] * cy, sd = im[0] * cy - im[2] * sy;
@@ -3619,7 +3629,9 @@ function animEnts(dt) {
     }
     const v = e.view;
     const far = Math.abs(e.x - camera.position.x) + Math.abs(e.z - camera.position.z); // za hmlou ho aj tak nevidno, tak sa nekreslí
-    v.g.visible = e !== me && !e.inVeh && (e.alive || now - e.deadAt < 3 || (match.mode === 'zombie' && !e.isZombie && !e.isBot)) && far < scene.fog.far * 1.5;
+    const show = e !== me && !e.inVeh && (e.alive || now - e.deadAt < 3 || (match.mode === 'zombie' && !e.isZombie && !e.isBot)) && far < scene.fog.far * 1.5;
+    v.g.visible = show && far < lod * Math.max(1, v.g.scale.y);
+    if (show && !v.g.visible && e.alive) { const s = v.g.scale; farBox(e.x, e.y, e.z, e.yaw, 0.5 * s.x, 1.75 * s.y, 0.3 * s.z, e.isZombie ? v.mat.color : farCol.setHex(e.color)); }
     if (!v.g.visible) continue;
     e.tag.visible = far < 60;
     if (!e.isZombie && v.gunK !== e.weapon) { v.gunK = e.weapon; v.gun.traverse((o) => o.geometry?.dispose()); v.gun.clear(); v.gun.add(gunModel(e.weapon)); }
@@ -3668,8 +3680,10 @@ function animVehicles(dt) {
   for (const v of vehicles.values()) {
     const V = v.view, dead = !v.alive, wreck = isWreck(v), air = AIR.has(v.type);
     if (V.wreck !== dead) { V.wreck = dead; V.g.traverse((o) => { if (o.material === vcMat || o.material === wreckMat) o.material = dead ? wreckMat : vcMat; }); if (V.glow) V.glow.visible = !dead; }
-    V.g.visible = (v.alive || wreck || v.falling) && v.y > -10 && Math.abs(v.x - camera.position.x) + Math.abs(v.z - camera.position.z) < scene.fog.far * 1.6;
-    if (wreck && V.g.visible && Math.random() < dt * 5) burst([v.x, v.y + v.h, v.z], 0x222222, 1, 1, 0.9, 1.6, -1.5, 2.5);
+    const md = Math.abs(v.x - camera.position.x) + Math.abs(v.z - camera.position.z), seen = (v.alive || wreck || v.falling) && v.y > -10 && md < scene.fog.far * 1.6;
+    V.g.visible = seen && (air || md < lod * 2); // lietadlá ostávajú celé, sú to ciele
+    if (seen && !V.g.visible && v.alive) farBox(v.x, v.y, v.z, v.yaw, v.r, v.h, 2 * v.r, VEH_FAR);
+    if (wreck && seen && Math.random() < dt * 5) burst([v.x, v.y + v.h, v.z], 0x222222, 1, 1, 0.9, 1.6, -1.5, 2.5);
     if (air && (v.alive || v.falling) && V.g.visible) airFx(v, dt);
     if (!v.alive && !v.falling) continue;
     V.g.position.set(v.x, v.y, v.z);
@@ -3688,6 +3702,7 @@ function animVehicles(dt) {
     if (V.glow) V.glow.scale.z = (1 + v.speed / 20) * (0.85 + Math.random() * 0.3); // plameň z dýzy bliká
     if (!air && v.hp < VT[v.type].hp * 0.35 && Math.random() < dt * 10) burst([v.x, v.y + v.h, v.z], 0x333333, 1, 1, 0.9, 1.4, -1.5, 2.5);
   }
+  farEnts.count = nFar; farEnts.instanceMatrix.needsUpdate = farEnts.instanceColor.needsUpdate = true;
 }
 let camCr = 0;
 function updateCamera(dt) {
@@ -3994,13 +4009,13 @@ $('bEndMenu').onclick = leave;
 window.gameReady = true;
 // na ladenie z konzoly prehliadača
 window.__game = {
-  scene, buy, barrs, applyWeather, story, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
+  scene, camera, renderer, buy, barrs, applyWeather, story, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
   bench(n = 60) { // priemerné ms na snímku podľa časti + počet vykreslení
     const t = {}, tm = (k, f) => { const a = performance.now(); f(); t[k] = (t[k] || 0) + performance.now() - a; };
     for (let i = 0; i < n; i++) {
       now += 1 / 60;
       tm('update', () => update(1 / 60));
-      tm('anim', () => { animEnts(1 / 60); animVehicles(1 / 60); updateCamera(1 / 60); tickParts(1 / 60); });
+      tm('anim', () => { animEnts(1 / 60); animVehicles(1 / 60); updateCamera(1 / 60); tickParts(1 / 60); tickTracers(1 / 60); tickStains(); });
       tm('hud', () => hud(1 / 60));
       tm('render', () => { followSun(camera.position.x, camera.position.z); renderer.shadowMap.needsUpdate = i % 2 === 0; renderer.clear(); renderer.render(scene, camera); renderer.getContext().finish(); });
     }
@@ -4009,5 +4024,5 @@ window.__game = {
   },
   ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
-  get code() { return roomCode; }, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
+  get code() { return roomCode; }, get grid() { return GRID; }, hitEnt, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };
