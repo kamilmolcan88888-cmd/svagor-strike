@@ -80,7 +80,7 @@ const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
 };
 const ZN = 30, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
-const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
+const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
 const wShort = (k) => W[k]?.s || VW[k]?.s || WN[k]?.[1] || '💥';
 const DIFF = [{ err: 0.055, react: 0.8 }, { err: 0.032, react: 0.5 }, { err: 0.018, react: 0.3 }];
@@ -919,7 +919,7 @@ function spawn(e) {
     d += Math.random() * 8;
     if (d > bd) { bd = d; best = s; }
   }
-  Object.assign(e, { x: best[0] + rnd(-1, 1), y: 0.05, z: best[1] + rnd(-1, 1), vy: 0, hp: 100, alive: true, spawnProt: now + 1.5, pitch: 0, reloadEnd: 0, inVeh: null, crouch: false,
+  Object.assign(e, { x: best[0] + rnd(-1, 1), y: 0.05, z: best[1] + rnd(-1, 1), vy: 0, chute: false, hp: 100, alive: true, spawnProt: now + 1.5, pitch: 0, reloadEnd: 0, inVeh: null, crouch: false,
     ammo: W[e.weapon].mag, primary: e.weapon, slot: 0, ammoBy: {}, nades: 2, rockets: 2, kx: 0, kz: 0, nextShot: 0, lastHurt: -99, path: null, vis: false, target: null, goal: null, burst: 0 });
   e.yaw = Math.atan2(e.x, e.z); // tvárou do stredu mapy
   const av = e.isBot && airFor(e);
@@ -1108,6 +1108,7 @@ function exitVehicle() {
   me.inVeh = null;
   [me.x, me.y, me.z] = exitSpot(v);
   me.vy = 0;
+  if (AIR.has(v.type) && v.y > 8) { me.chute = true; pop('🪂 PADÁK'); } // z lietadla či vrtuľníka vysoko nad zemou vyskočíš s padákom
   if (role === 'guest') { v.driver = null; send({ t: 'exit', v: v.id, s: vehPack(v) }); setControls(); }
   else setDriver(v, null);
 }
@@ -1133,7 +1134,7 @@ function destroyVeh(v, by, w) {
   const k = by && by !== v.driver ? by : v.lastHit && now - v.lastHitT < 10 ? v.lastHit : by; // havária po zásahu = zabitie pre strelca
   doBoom(v.x, v.y + 1, v.z, 7, 120, k, w, true);
   if (AIR.has(v.type) && v.y > 3) burst([v.x, v.y + 1, v.z], 0x2e2e2e, 14, 13, 0.4, 2.6, 9); // úlomky trupu
-  if (d && owns(d)) { d.inVeh = null; if (d === me) setControls(); applyHit(d, 999, k, false, w); }
+  if (d && owns(d)) { d.inVeh = null; d.spawnProt = 0; if (d === me) setControls(); applyHit(d, 999, k, false, w); } // ochrana po oživení nezachráni pred výbuchom vlastného vozidla
   if (role === 'guest') send({ t: 'vd', v: v.id, by: k }); else vehDead(v, k);
 }
 // lietadlo zničené vo vzduchu padá horiace k zemi (fallVeh) a vybuchne až pri dopade; vozidlo v mori sa potopí
@@ -2328,7 +2329,7 @@ function applyHit(e, dmg, by, head, w, zone) {
     const dx = e.x - att.x, dz = e.z - att.z, d = Math.hypot(dx, dz) || 1;
     e.grabT = now + 0.5; e.kx += (dx / d) * 3; e.kz += (dz / d) * 3;
   }
-  if (!e.isZombie && dmg >= 12) { // poriadna rana krváca: 6 s uberá život, zastaví ju lekárnička
+  if (!e.isZombie && dmg >= 12 && w !== 'fall') { // poriadna rana krváca: 6 s uberá život, zastaví ju lekárnička (pád nie)
     if (e === me && e.hp > 0 && !(now < e.bleed)) pop('🩸 KRVÁCAŠ');
     e.bleed = e.bleedFx = now + 6;
   }
@@ -2716,7 +2717,7 @@ function updateZombie(z, dt) {
       if (z.zk === 1 && hd > 2.5 && hd < 7 && Math.abs(dy) < 1.5 && now > (z.lungeT || 0)) { z.lungeT = now + 3; z.lungeEnd = now + 0.5; z.vy = 4.5; } // bežec skočí po hráčovi
     } else if (z.zk === 2 && hd < 25 && Math.abs(dy) < 3 && Z.field && Z.field[clamp(Math.floor(z.x + GRID.half), 0, GRID.n - 1) * GRID.n + clamp(Math.floor(z.z + GRID.half), 0, GRID.n - 1)] > hd * 1.8 + 6) { // obor neobchádza: ide rovno cez val či múr (oborSmash)
       mx = dx / hd; mz = dz / hd;
-    } else { const s = TI ? (hd < 12 && see ? null : titanStep(z)) : zStep(z, laneOn(z, bd) ? laneField(z.lane) : Z.field); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
+    } else { const s = TI ? (hd < 12 && see ? null : titanStep(z)) : zStep(z, (laneOn(z, bd) && laneField(z.lane)) || Z.field); if (s) { const ex = s[0] - z.x, ez = s[1] - z.z, l = Math.hypot(ex, ez) || 1; mx = ex / l; mz = ez / l; } else { mx = dx / hd; mz = dz / hd; } }
   }
   if (mx || mz) z.yaw += clamp(angDiff(z.yaw, Math.atan2(-mx, -mz)), -6 * dt, 6 * dt);
   z.vy = climb ? 3.2 : Math.max(z.vy - 22 * dt, -30);
@@ -2754,10 +2755,12 @@ function oborSmash(z, mx, mz) {
 // smery útoku hordy (MAP.zdirs, 8 strán) a obchádzky okolo základne (MAP.lanes): počíta sa raz pre mapu, u oboch hráčov rovnako
 const DIRN = ['SEVER', 'SEVEROVÝCHOD', 'VÝCHOD', 'JUHOVÝCHOD', 'JUH', 'JUHOZÁPAD', 'ZÁPAD', 'SEVEROZÁPAD'];
 function zPrep() {
-  if (MAP.zdirs) return;
-  MAP.home = MAP.base || MAP.playerSpawns?.[0] || MAP.spawns[0];
-  MAP.zdirs = ringSpots(GRID, MAP.D, MAP.home, 80, 170);
-  MAP.lanes = ringSpots(GRID, MAP.D, MAP.home, 45, 60, 8, 1).map((L) => L[0] || null);
+  if (!MAP.zdirs) {
+    MAP.home = MAP.base || MAP.playerSpawns?.[0] || MAP.spawns[0];
+    MAP.zdirs = ringSpots(GRID, MAP.D, MAP.home, 80, 170);
+    MAP.lanes = ringSpots(GRID, MAP.D, MAP.home, 45, 60, 8, 1).map((L) => L[0] || null);
+  }
+  if (LF.grid !== GRID) LF = { grid: GRID, f: MAP.lanes.map((p) => p && flowField(GRID, [p])) }; // pri načítaní, nie uprostred vlny
 }
 const sectorOf = (x, z) => ((Math.round(Math.atan2(x - MAP.home[0], -(z - MAP.home[1])) / (Math.PI / 4)) % 8) + 8) % 8;
 function pickDirs(w) { // prvé vlny prídu odkiaľ pôvodná horda (od Orkucian), potom z jednej až troch náhodných strán
@@ -2783,10 +2786,11 @@ function laneOn(z, bd) { // obchádzku zruší, keď k bodu dorazil, keď je hr�
   if (Math.hypot(z.x - P[0], z.z - P[1]) < 6 || bd < 30 || far) { z.lane = -1; return false; }
   return true;
 }
-let LF = { grid: null, f: [] };
-function laneField(i) { // mapa ciest k bodu obchádzky; po diere v múre (nová mriežka) sa prepočíta
+let LF = { grid: null, f: [] }, lfAt = 0;
+function laneField(i) { // mapa ciest k bodu obchádzky; po diere v múre (nová mriežka) sa prepočíta, najviac jedna za snímok (inak null = obyčajná cesta)
   if (LF.grid !== GRID) LF = { grid: GRID, f: [] };
-  return (LF.f[i] ||= flowField(GRID, [MAP.lanes[i]]));
+  if (!LF.f[i] && lfAt !== now) { lfAt = now; LF.f[i] = flowField(GRID, [MAP.lanes[i]]); }
+  return LF.f[i] || null;
 }
 function dropBag(x, z) { addPickup(x, z, 'bag', true); }
 
@@ -3006,7 +3010,7 @@ function tickPaths() {
   let k = 0;
   zPaths = [];
   for (const z of [...ents.values()].filter((z) => z.isZombie && z.alive && md(z) < 260).sort((a, b) => md(a) - md(b)).slice(0, 30)) {
-    let L = z.lane >= 0 && MAP.lanes?.[z.lane] ? laneField(z.lane) : F, x = z.x, y = z.z;
+    let L = (z.lane >= 0 && MAP.lanes?.[z.lane] && laneField(z.lane)) || F, x = z.x, y = z.z;
     const line = [[x, y]];
     for (let i = 0; i < 34; i++) { // najprv k bodu obchádzky, potom k hráčom
       let s = flowStep(GRID, L, x, y);
@@ -3330,10 +3334,12 @@ function updateMe(dt) {
     * (onLand(MAP.id, me.x, me.z) ? 1 : 0.45), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw); // v mori sa pláva pomaly
   const vx = (-sy * f + cy * s) * speed, vz = (-cy * f - sy * s) * speed;
   if (input.jump) { if (me.onGround) me.vy = has('energ') ? 10 : 7.6; input.jump = false; }
-  me.vy = Math.max(me.vy - 22 * dt, -40);
+  me.vy = Math.max(me.vy - 22 * dt, me.chute ? -5 : -40); // padák: klesá pomaly, dá sa ním riadiť
   const fall = me.onGround ? 0 : -me.vy;
   moveBody(me, (vx + me.kx) * dt, me.vy * dt, (vz + me.kz) * dt, DYN); damp(me, dt);
   if (me.onGround && fall > 5) landDip = Math.min(0.3, fall * 0.015); // dopad: kolená sa podlomia
+  if (me.onGround) me.chute = false;
+  if (me.onGround && fall > 14) applyHit(me, (fall - 14) * 7, me.id, false, 'fall'); // pád: zo 6 m bolí, z 20 m zabije (skok na rovine nie)
   if (me.y < -10) applyHit(me, 999, me.id, false, 'crash');
   me.moving = Math.hypot(vx, vz) > 0.5;
   me.sprinting = sprint && me.moving;
@@ -3634,6 +3640,7 @@ function onMsg(m) {
         if (e.isZombie && a[9] !== e.zk) zombieLook(e, a[9] | 0);
         if (e.isZombie && (a[11] | 0) !== (e.lim | 0)) { e.lim = a[11] & 7; limbView(e); } // ustrelená ruka alebo nohy
         if (e.isZombie) e.lane = Number.isInteger(a[12]) && a[12] >= 0 && a[12] < 8 ? a[12] : -1; // obchádzka (pre zobrazenie ciest)
+        else e.chute = !!a[13]; // švagor visí na padáku
       }
       if (Array.isArray(m.zw)) { [Z.wave, Z.left, Z.brk, Z.evac = 0] = m.zw; Z.dirs = [0, 1, 2, 3, 4, 5, 6, 7].filter((s) => (m.zw[4] | 0) & (1 << s)); }
       if (role === 'guest' && m.sy) storySync(m.sy);
@@ -3687,7 +3694,7 @@ function netTick(dt) {
   if (netT > 0) return;
   netT = 0.05;
   const e = [], vv = [];
-  for (const x of ents.values()) if (owns(x)) e.push([x.id, r2(x.x), r2(x.y), r2(x.z), r2(x.yaw), r2(x.pitch), Math.round(x.hp), x.alive ? 1 : 0, x.moving ? 1 : 0, x.zk | 0, x.crouch ? 1 : 0, x.lim | 0, x.lane ?? -1]);
+  for (const x of ents.values()) if (owns(x)) e.push([x.id, r2(x.x), r2(x.y), r2(x.z), r2(x.yaw), r2(x.pitch), Math.round(x.hp), x.alive ? 1 : 0, x.moving ? 1 : 0, x.zk | 0, x.crouch ? 1 : 0, x.lim | 0, x.lane ?? -1, x.chute ? 1 : 0]);
   for (const v of vehicles.values()) if (simV(v)) vv.push(vehPack(v));
   send(role === 'host' ? { t: 's', e, v: vv, tl: Math.round(timeLeft), zw: [Z.wave, Z.left, Z.brk, Z.evac, (Z.dirs || []).reduce((m, s) => m | (1 << s), 0)], sy: match.story != null ? storyPack() : undefined } : { t: 's', e, v: vv });
 }
@@ -3844,7 +3851,7 @@ function hud(dt) {
   const tl = Math.max(0, Math.ceil(timeLeft));
   if (match.story != null) setText('timer', storyText());
   else if (match.mode === 'zombie' && Z.evac > 0) { const [ex, ez] = evacSpot(); setText('timer', `🚁 evakuácia ${Z.evac} s · vrtuľník ${Math.round(Math.hypot(me.x - ex, me.z - ez))} m`); }
-  else if (match.mode === 'zombie') setText('timer', Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : 'horda ide od Orkucian');
+  else if (match.mode === 'zombie') setText('timer', Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : Z.dirs?.length ? 'útok: ' + dirText(Z.dirs).toLowerCase() : 'horda útočí');
   else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' || match.mode === 'tdm' ? match.limit * 2 : match.limit} zabití`);
   $('uavon').classList.toggle('hidden', now >= uavUntil);
   if ((miniN = (miniN + 1) % 3) === 0) drawMini(); // minimapa stačí 20× za sekundu
@@ -3856,6 +3863,7 @@ let miniN = 0;
 const FAR_N = 96, FAR_LOD = 150, farEnts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), FAR_N), farCol = new THREE.Color(), VEH_FAR = new THREE.Color(0x4b5240);
 farEnts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); farEnts.setColorAt(0, farCol); farEnts.count = 0; farEnts.frustumCulled = false; scene.add(farEnts);
 let nFar = 0, lod = FAR_LOD;
+const CHUTE_GEO = new THREE.SphereGeometry(2, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2.6), chuteMat = new THREE.MeshLambertMaterial({ color: 0x6b7a4a, side: THREE.DoubleSide });
 function farBox(x, y, z, yaw, sx, sy, sz, col) {
   if (nFar >= FAR_N) return;
   dObj.position.set(x, y, z); dObj.rotation.set(0, yaw, 0); dObj.scale.set(sx, sy, sz); dObj.updateMatrix();
@@ -3889,6 +3897,8 @@ function animEnts(dt) {
     if (!v.g.visible) continue;
     e.tag.visible = far < 60;
     if (!e.isZombie && v.gunK !== e.weapon) { v.gunK = e.weapon; v.gun.traverse((o) => o.geometry?.dispose()); v.gun.clear(); v.gun.add(gunModel(e.weapon)); }
+    if (e.chute && !v.chute) { v.chute = new THREE.Mesh(CHUTE_GEO, chuteMat); v.chute.position.y = 3.6; v.g.add(v.chute); } // padák nad hlavou
+    if (v.chute) v.chute.visible = !!e.chute && e.alive;
     v.g.position.set(e.x, e.y, e.z);
     if (!e.isZombie) v.g.scale.y = e.crouch && e.alive ? 0.7 : 1;
     v.g.rotation.y = e.yaw;
