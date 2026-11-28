@@ -168,6 +168,19 @@ body.touch #pop div { font-size: 18px; }
 #bUse { right: calc(12px + env(safe-area-inset-right)); top: 56px; } /* pod tlačidlami, nech neprekrýva skóre */
 #bBag { position: absolute; right: calc(64px + env(safe-area-inset-right)); top: 8px; animation: none; background: rgba(20,24,30,.6); font-size: 18px; padding: 6px 10px; }
 #bPing { position: absolute; right: calc(116px + env(safe-area-inset-right)); top: 8px; animation: none; background: rgba(20,24,30,.6); font-size: 18px; padding: 6px 10px; }
+#bSpec { position: absolute; right: calc(168px + env(safe-area-inset-right)); top: 8px; background: rgba(90,40,0,.8); font-size: 18px; padding: 6px 10px; border: 2px solid #ff8a1a; }
+#tmap { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+#tmapB { display: flex; flex-direction: column; gap: 10px; align-items: center; background: var(--panel); padding: 10px; border-radius: 14px; max-width: 98vw; }
+@media (orientation: landscape) { #tmapB { flex-direction: row; } }
+#tmapC { border-radius: 10px; touch-action: none; cursor: crosshair; }
+#tmapS { display: flex; flex-direction: column; gap: 7px; width: min(250px, 90vw); }
+#tmapI { display: flex; gap: 5px; flex-wrap: wrap; }
+#tmapI button { flex: 1 1 45%; padding: 7px 4px; border-radius: 9px; border: 2px solid transparent; background: rgba(255,255,255,.1); color: #fff; font-weight: 800; font-size: 13px; }
+#tmapI button.sel { border-color: var(--acc); background: rgba(255,176,32,.18); }
+#tmapT { margin: 0; font-size: 13px; line-height: 1.35; }
+#tmapT.warn { color: var(--bad); font-weight: 900; }
+#tmapGo:disabled { opacity: .4; }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
 #perks { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 7; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.7); padding: 8px 10px; border-radius: 10px; font-weight: 900; font-size: 12px; white-space: nowrap; }
 #perks .ibtn { min-width: 96px; color: #fff; }
 #tut { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); padding: 10px; }
@@ -258,6 +271,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   <button class="sbtn hidden" id="bUse" data-b="use">NASTÚPIŤ</button>
   <button class="sbtn" id="bBag" data-b="bag">🎒</button>
   <button class="sbtn" id="bPing" data-b="ping">📍</button>
+  <button class="sbtn hidden" id="bSpec" data-b="spec" aria-label="Taktická mapa">🎯</button>
   <div id="fxbar"></div>
   <div id="slots"><button class="slot sel" id="w0" data-b="w0">1 🔫</button><button class="slot" id="w1" data-b="w1">2 .357</button><button class="slot" id="w2" data-b="w2">3 🔪</button><button class="slot" id="w3" data-b="w3">4 💣</button><button class="slot" id="w4" data-b="w4">5 🚀</button></div>
   <div id="hpw"><div id="hpb"></div></div>
@@ -277,6 +291,13 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 </div>
 
 <div id="perks" class="hidden"></div>
+<div id="tmap" class="hidden">
+  <div id="tmapB">
+    <canvas id="tmapC" width="10" height="10"></canvas>
+    <div id="tmapS"><b>🎯 TAKTICKÁ MAPA</b><div id="tmapI"></div><p id="tmapT"></p><button id="tmapGo" class="big hot" disabled>ODPÁLIŤ</button><button id="tmapX" class="big">ZRUŠIŤ</button></div>
+  </div>
+</div>
+<div id="flash"></div>
 <div id="tut" class="hidden">
   <div class="panel narrow"><h2>AKO SA HRÁ</h2><ul id="tutT"></ul><button id="tutX" class="big hot">ROZUMIEM</button></div>
 </div>
