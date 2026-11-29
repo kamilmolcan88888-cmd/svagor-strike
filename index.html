@@ -288,6 +288,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 #toast { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.88); padding: 10px 16px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; max-width: 90vw; }
 #toast.on { opacity: 1; }
 @media (max-height: 480px) { #end .panel.narrow { padding: 8px 14px; gap: 4px; } #end h1, #endT { font-size: 20px; margin: 0; } #endTab td, #endTab th { padding: 1px 6px; font-size: 12px; } #endS { font-size: 12px; } #bAgain, #bEndMenu { position: sticky; bottom: 0; padding: 8px; } } /* telefón na šírku: tlačidlá konca hry nesmú zostať pod okrajom */
+#place { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); max-width: 46vw; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; letter-spacing: .02em; text-align: center; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -315,6 +316,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   <div id="uavon" class="hidden">● UAV AKTÍVNE</div>
   <div id="streaks"><button class="sbtn hidden" id="s0" data-b="s0">UAV</button><button class="sbtn hidden" id="s1" data-b="s1">NÁLET</button></div>
   <div id="top"><div id="sc"></div><div id="timer"></div></div>
+  <div id="place"></div>
   <div id="feed"></div>
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="hitm"></div>

@@ -2737,6 +2737,30 @@ function showCrate(id, x, z, k) {
   Object.assign(c, { id, k }); c.m.material.color.setHex(0x30343a); c.m.material.emissive.setHex(0x6a3000); c.m.scale.set(1.7, 1.1, 1.7);
   showPing(x, 0, z, 0xff8a1a, 120); pop('🎯 ŠPECIÁLNA DEBNA · oranžový lúč'); sfx('uav', 0.7);
 }
+// kde som: miesto (obchod, škola, kostol…) do 22 m, inak budova s názvom, inak ulica; názvy z OpenStreetMap
+let placeAt = 0, placeTxt = '', placeMap = '', namedB = [];
+function tickPlace() {
+  const el = $('place'), J = MAP?.render;
+  if (!J || !me || state !== 'play') { if (placeTxt) { placeTxt = ''; el.textContent = ''; } return; }
+  if (now < placeAt) return;
+  placeAt = now + 0.5;
+  if (placeMap !== MAP.id) { placeMap = MAP.id; namedB = J.buildings.filter((b) => b.name).map((b) => [Math.min(...b.poly.map((q) => q[0])), Math.min(...b.poly.map((q) => q[1])), Math.max(...b.poly.map((q) => q[0])), Math.max(...b.poly.map((q) => q[1])), b.name]); }
+  const x = me.x, z = me.z;
+  let t = '', bd = 22;
+  for (const p of J.labels?.pois || []) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; t = `${p.i} ${p.n}`; } }
+  if (!t) { const b = namedB.find((q) => x > q[0] - 4 && x < q[2] + 4 && z > q[1] - 4 && z < q[3] + 4); if (b) t = '🏢 ' + b[4]; }
+  if (!t) {
+    let best = 1e9;
+    for (const r of J.roads) {
+      if (!r.n) continue;
+      for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, u = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), d = Math.hypot(x - ax - dx * u, z - az - dz * u) - r.w / 2;
+        if (d < best && d < 6) { best = d; t = '🛣 ' + r.n; }
+      }
+    }
+  }
+  if (t !== placeTxt) { placeTxt = t; el.textContent = t; }
+}
 // taktická mapa: celá mapa zhora (sever hore), ťukneš cieľ a odpáliš
 function openTmap() {
   if (!me?.alive || state !== 'play' || !SKEYS.some((k) => specs[k] > 0)) return;
@@ -2755,6 +2779,11 @@ function drawTmap() {
   g.fillStyle = '#1b2026'; g.fillRect(0, 0, c.width, c.height);
   if (ISLANDS[MAP.id]) { g.fillStyle = '#1d4a66'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8a7d55'; for (const [cx, cz, rx, rz] of ISLANDS[MAP.id]) { g.beginPath(); g.ellipse(...P(cx, cz), rx * k, rz * k, 0, 0, Math.PI * 2); g.fill(); } }
   g.fillStyle = 'rgba(205,210,215,.55)'; for (const [x, z, w, d] of MINI) g.fillRect((x + H) * k, (z + H) * k, Math.max(1, w * k), Math.max(1, d * k));
+  if (MAP.render?.labels) { // názvy ulíc a miest
+    g.textAlign = 'center'; g.font = `${9 * dpr}px sans-serif`; g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(0,0,0,.7)';
+    for (const l of MAP.render.labels.streets) { const [a, b] = P(l.x, l.z); g.strokeText(l.n, a, b); g.fillStyle = '#cfe6ff'; g.fillText(l.n, a, b); }
+    for (const l of MAP.render.labels.pois) { const [a, b] = P(l.x, l.z), t = `${l.i} ${l.n}`; g.strokeText(t, a, b); g.fillStyle = '#ffe9a8'; g.fillText(t, a, b); }
+  }
   for (const p of pickups) if (p.kind === 'spec') { g.fillStyle = '#ff8a1a'; const [a, b] = P(p.x, p.z); g.fillRect(a - 4 * dpr, b - 4 * dpr, 8 * dpr, 8 * dpr); }
   const mt = mate();
   if (mt) { const [a, b] = P(mt.x, mt.z); g.fillStyle = mt.alive ? '#38e8ff' : '#ffd23a'; g.strokeStyle = '#fff'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(a, b, 9 * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#06222a'; g.font = `bold ${12 * dpr}px sans-serif`; g.fillText('Š', a, b + 4 * dpr); g.fillStyle = '#38e8ff'; g.fillText(mt.name, a, b - 13 * dpr); }
@@ -4377,7 +4406,7 @@ function hud(dt) {
   else if (match.mode === 'zombie') setText('timer', (Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : Z.dirs?.length ? 'útok: ' + dirText(Z.dirs).toLowerCase() : 'horda útočí') + missionText());
   else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' || match.mode === 'tdm' ? match.limit * 2 : match.limit} zabití`);
   $('uavon').classList.toggle('hidden', now >= uavUntil);
-  updateMateMarker();
+  updateMateMarker(); tickPlace();
   if ((miniN = (miniN + 1) % 3) === 0) drawMini(); // minimapa stačí 20× za sekundu
 }
 let miniN = 0;
