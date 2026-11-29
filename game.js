@@ -653,6 +653,17 @@ function removeBarr(id) {
 }
 function clearBarrs() { for (const b of barrs) { scene.remove(b.m); b.m.geometry.dispose(); } barrs.length = 0; syncBarrs(); }
 function hitBarr(b, d) { b.hp -= d; burst([b.m.position.x, b.m.position.y + 0.4, b.m.position.z], 0xb09a70, 4, 2, 0.08, 0.5); if (b.hp <= 0) { removeBarr(b.id); send({ t: 'barx', id: b.id }); } }
+function fixBarr(id) { const b = barrs.find((q) => q.id === id); if (b) b.hp = Math.min(500, b.hp + 250); }
+function repairNear() { // F pri barikáde: oprava za 25 💰 (+250 životov)
+  const b = barrs.map((q) => [q, Math.hypot(q.m.position.x - me.x, q.m.position.z - me.z)]).filter((x) => x[1] < 3).sort((a, c) => a[1] - c[1])[0]?.[0];
+  if (!b) return false;
+  if (b.hp >= 500) { toast('Barikáda je v poriadku'); return true; }
+  if (match.mode === 'zombie' && cash < 25) { toast('Oprava stojí 25 💰'); return true; }
+  if (match.mode === 'zombie') cash -= 25;
+  if (role === 'guest') send({ t: 'barfix', id: b.id }); else fixBarr(b.id);
+  pop('🔧 BARIKÁDA OPRAVENÁ'); sfx('ready');
+  return true;
+}
 function placeBarr() {
   if (barrs.length >= 6) { toast('Najviac 6 barikád naraz'); return false; }
   if (!me.onGround || me.inVeh) { toast('Postav sa na zem'); return false; }
@@ -1190,7 +1201,7 @@ function useVehicle() {
   if (me.inVeh) { exitVehicle(); return; }
   if (me.ride) { const rv = vehicles.get(me.ride); if (rv) setRide(rv, me.id, false); else me.ride = null; return; }
   const v = nearVehicle();
-  if (!v) return;
+  if (!v) { repairNear(); return; }
   if (role === 'guest') send({ t: 'enter', v: v.id }); else tryEnter(v, me.id);
 }
 function exitSpot(v) { // kde vystúpi hráč aj bot
@@ -1695,6 +1706,7 @@ function covered(x, y, z, tx, ty, tz) {
 // výbuch: každý hráč poškodí len to, čo sám počíta (svojich vojakov a svoje vozidlá)
 const smokes = [];
 function doBoom(x, y, z, r, dmg, by, w, net) {
+  if (match.mode === 'zombie' && role !== 'guest') alertZombies(x, z, 140);
   if (w === 'nsmoke' || w === 'nflash') { // dymový a oslepujúci granát nič nepoškodia
     if (w === 'nsmoke') { smokes.push({ x, y: Math.max(0.2, y), z, until: now + 12 }); sfx('knife', 0.8); }
     else {
@@ -2340,6 +2352,18 @@ function muzzleOf(e) {
   return [tmpV.x, tmpV.y, tmpV.z];
 }
 
+// hluk: výstrel (a výbuch) zobudí zombíkov v okolí, tí zrýchlia; kto strieľa potichu (nôž, hodené veci), nechá horde pokoj
+const LOUD = { svd: 130, m24: 130, awm: 140, m82: 150, r870: 95, spas12: 95, m249: 110, pkm: 110, m60: 110, mg42: 115 };
+let noiseHint = false;
+function alertZombies(x, z, r) {
+  for (const q of ents.values()) if (q.isZombie && q.alive && Math.hypot(q.x - x, q.z - z) < r) q.alert = now + 8;
+}
+function noise(e, r) {
+  if (match.mode !== 'zombie') return;
+  if (role === 'guest') { if (e === me) send({ t: 'noise', x: r2(e.x), z: r2(e.z), r }); }
+  else alertZombies(e.x, e.z, r);
+  if (e === me && !noiseHint && r >= 75) { noiseHint = true; pop('🔊 STREĽBA LÁKA ZOMBÍKOV'); }
+}
 function fire(e, dir, extra = 0) {
   const w = W[e.weapon];
   if (!e.alive || e.reloadEnd || now < e.nextShot) return false;
@@ -2352,6 +2376,7 @@ function fire(e, dir, extra = 0) {
   for (let i = 0; i < w.pel; i++) dirs.push(jitter(dir, spread).map((v) => Math.round(v * 1e4) / 1e4));
   shootBullets(e, e.weapon, o, dirs, true);
   shotFx(e, [], null, e.weapon);
+  if (!e.isZombie) noise(e, LOUD[e.weapon] || 75);
   if (isMe) {
     // spätný ráz: prvé rany presné, dávka stúpa a ťahá do strany, rozptyl rastie; po streľbe sa hlaveň sčasti vráti
     const rc = w.rec * (has('trava') ? 0.35 : 1) * (me.crouch ? 0.75 : 1), n = Math.min(shotsRow, 8), up = rc * (1 - adsT * 0.5) * (1 + n * 0.08);
@@ -2561,7 +2586,7 @@ function onKill(m) {
   let total = 0;
   for (const e of ents.values()) total += e.kills;
   if (total === 1 && k && k !== v && match.mode !== 'zombie') pop('PRVÁ KRV · ' + k.name);
-  if (v?.isZombie && k === me) missionKill(m);
+  if (v?.isZombie && k === me) { missionKill(m); if (v.zk === 4) quip('titan'); else if (k.streak > 0 && k.streak % 15 === 0) quip('streak'); navigator.vibrate?.(m.hd ? 30 : 12); }
   if (v?.isZombie && k === me && Math.random() < 0.1) dropBag(v.x, v.z); // zombík občas pustí batoh
   if (k && k === me && v !== me && v?.team !== me.team) onMyKill(m);
   checkEnd();
@@ -2586,6 +2611,9 @@ function missionKill(m) { // volá sa pri každom mojom zabití zombíka
   else if (WM.type === 'streak') WM.prog = Math.max(WM.prog, me.streak || 0);
   if (WM.prog >= WM.n) { WM.done = true; cash += 150 + Z.wave * 10; addXp(20); pop(`✅ MISIA SPLNENÁ · +${150 + Z.wave * 10} 💰`); sfx('ready'); }
 }
+const QUIPS = { wave: ['Švagor hlási: ešte jedna vlna a ide sa na pivo.', 'Zombíci z vedľajšieho vchodu, ako vždy bez zvonenia.', 'Aspoň nemusíme zasa počúvať susedov.'], titan: ['Titan padol. Ani Sabinovčania by ho neprehrali.', 'Obor leží. Teraz si dajme halušky.'], streak: ['Séria! Ako na Orave pri brynde.', 'Ty si fakt švagor.'] };
+let quipAt = 0;
+function quip(k) { if (now < quipAt) return; quipAt = now + 25; const a = QUIPS[k]; toast('💬 ' + a[(Math.random() * a.length) | 0]); }
 let cash = 0, armor = false, dmgMul = 1, paidWave = 0;
 function buy(k) {
   const S = SHOP[k];
@@ -3148,7 +3176,7 @@ function zombieTick(dt) {
   if (Z.toSpawn === 0 && alive === 0) {
     Z.on = false; Z.breakUntil = now + 15;
     if (Z.wave >= WAVES) { startEvac(); return; }
-    pop(`VLNA ${Z.wave} PREŽITÁ`); send({ t: 'pop', s: `VLNA ${Z.wave} PREŽITÁ` });
+    quip('wave'); pop(`VLNA ${Z.wave} PREŽITÁ`); send({ t: 'pop', s: `VLNA ${Z.wave} PREŽITÁ` });
     if (Z.wave % 3 === 0) { const f = farSpawns(110), p = f[(Math.random() * Math.ceil(f.length / 3)) | 0]; supplyDrop(p); send({ t: 'drop', p }); say('z_drop'); } // každá tretia vlna: zásoby ďaleko od základne
   }
 }
@@ -3210,7 +3238,7 @@ function updateZombie(z, dt) {
   z.vy = climb ? 3.2 : Math.max(z.vy - 22 * dt, -30);
   const px = z.x, pz = z.z;
   const sp = z.zspd * (bd > 70 ? 2.2 : 1) * (now < (z.stag || 0) ? 0.35 : 1) // cez polia bežia, pri základni spomalia, zásah ich pribrzdí
-    * (now < (z.lungeEnd || 0) ? 2 : 1) * (z.zk === 5 && z.hp < (z.mhp || 1) * 0.6 ? 1.6 : 1); // skok bežca; ranený výbušák sa rozbehne
+    * (now < (z.alert || 0) ? 1.3 : bd > 25 && !TI ? 0.85 : 1) * (now < (z.lungeEnd || 0) ? 2 : 1) * (z.zk === 5 && z.hp < (z.mhp || 1) * 0.6 ? 1.6 : 1); // skok bežca; ranený výbušák sa rozbehne
   if (TI && now < z.ghostT) { z.x += mx * sp * dt; z.z += mz * sp * dt; } // titan sa pretlačí, keď ostane visieť na rohu domu
   else z.blk = moveBody(z, (mx * sp + z.kx) * dt, z.vy * dt, (mz * sp + z.kz) * dt, DYN);
   damp(z, dt);
@@ -4112,6 +4140,8 @@ function onMsg(m) {
     case 'fl': if (v) dropFlares(v, false); break;
     case 'boom': if (Array.isArray(m.p)) doBoom(+m.p[0], +m.p[1], +m.p[2], clamp(+m.r || 0, 0, 12), clamp(+m.d || 0, 0, 400), m.by, m.w, false); break;
     case 'p': if (Array.isArray(m.a) && Array.isArray(m.d)) launch(m.k, m.a, m.d, m.by, m.v, false, typeof m.tg === 'string' ? m.tg : null); break;
+    case 'noise': if (role === 'host' && match.mode === 'zombie' && [m.x, m.z, m.r].every(Number.isFinite)) alertZombies(m.x, m.z, clamp(m.r, 0, 160)); break;
+    case 'barfix': if (role === 'host') fixBarr(String(m.id)); break;
     case 'bar': addBarr(String(m.id).slice(0, 8), m.a); break;
     case 'barx': if (role === 'guest') removeBarr(m.id); break;
     case 'brk': if (canBreak(BOXES[m.i])) breakBox(BOXES[m.i], false); break;
@@ -4666,7 +4696,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'Ente
 setInterval(() => { if (role !== 'solo' && !$('tut').classList.contains('hidden') && performance.now() - tutAt > 12000) closeTut(); }, 1000); // vo dvojici hra beží ďalej, návod sa zavrie sám
 $('tutT').innerHTML = (TOUCH
   ? ['👈 Ľavý palec: chôdza, ďaleko dopredu = šprint', '👉 Pravý palec: mierenie, PAĽ strieľa (dá sa pri tom ťahať)', 'MIER priblíži, ČUP spresní streľbu; zo šprintu a vo vzduchu sa strieľa zle', '1–5: puška, revolver, nôž, granát, raketomet', '🎒 batoh a obchod · 📍 označí miesto švagrovi', 'Pri vozidle sa ukáže NASTÚPIŤ, v aute BRZDA = ručná brzda']
-  : ['WASD chôdza, Shift šprint, myš mierenie, pravé tlačidlo priblíži', 'C čupnúť (presnejšia streľba), Medzerník skok, R nabiť', '1–5: puška, revolver, nôž, granát, raketomet', 'B batoh a obchod · G označí miesto švagrovi', 'F nastúpiť do vozidla, v aute Medzerník = ručná brzda']
+  : ['WASD chôdza, Shift šprint, myš mierenie, pravé tlačidlo priblíži', 'C čupnúť (presnejšia streľba), Medzerník skok, R nabiť', '1–5: puška, revolver, nôž, granát, raketomet', 'B batoh a obchod · G označí miesto švagrovi', 'F nastúpiť do vozidla alebo opraviť barikádu (25 💰), v aute Medzerník = ručná brzda']
 ).concat('Debny, ploty a stromy sa dajú rozstrieľať, múriky zničí výbuch').map((s) => `<li>${s}</li>`).join('');
 { // filmové zrno: dlaždica náhodného šumu, CSS ju trasie
   const c = document.createElement('canvas'), g = c.getContext('2d'), d = g.createImageData(128, 128);
