@@ -79,7 +79,7 @@ const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'],
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
 };
-const ZN = 30, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
+const ZN = 64, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
 const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], drone: ['Dron', '🚀 DRON'], napalm: ['Napalm', '🔥 NAPALM'], atom: ['Atómovka', '☢ ATÓMOVKA'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
 const wShort = (k) => W[k]?.s || VW[k]?.s || WN[k]?.[1] || '💥';
@@ -2593,6 +2593,18 @@ function canSee(a, b) {
   if (Math.abs(angDiff(a.yaw, Math.atan2(-dx, -dz))) > 1.9 && now - b.lastShot > 1 && dist > 8) return false; // za chrbtom nevidí
   return rayMap(o, [dx / dist, dy / dist, dz / dist], RAY, dist) >= dist - 0.05;
 }
+// tímová taktika (horda, švagri, tímy): boti držia pokope, hlásia nepriateľa, obchádzajú ho z boku, nezhlukujú sa
+const TEAMY = () => match.mode === 'zombie' || match.mode === 'coop' || match.mode === 'tdm';
+const CALL = {};
+function nearAlly(b) { let best = null, bd = 1e9; for (const e of ents.values()) { if (e === b || !e.alive || e.team !== b.team || e.inVeh || e.isZombie || e.npc || e.reinf) continue; const d = Math.hypot(e.x - b.x, e.z - b.z) - (e.isBot ? 0 : 6); if (d < bd) { bd = d; best = e; } } return best; } // hráč má prednosť
+function squadGoal(b) {
+  const c = CALL[b.team], k = (b.id.charCodeAt(b.id.length - 1) || 0), a = k * 1.9, al = nearAlly(b);
+  const leash = al && !al.isBot ? 38 : 1e9; // proti horde sa držia do 38 m od hráča
+  const near = (p) => !al || al.isBot || Math.hypot(p.x - al.x, p.z - al.z) < leash;
+  if (c && now - c.t < 9 && c.e?.alive && near(c)) return [c.x + Math.cos(a) * 11, c.z + Math.sin(a) * 11]; // k nepriateľovi, každý z inej strany (flank)
+  if (al && !al.isBot) { const r = 6 + (k % 4) * 3; return [al.x + Math.cos(a) * r, al.z + Math.sin(a) * r]; } // pri hráčovi vo formácii
+  return huntGoal(b);
+}
 function huntGoal(b) {
   const foes = [...ents.values()].filter((e) => e.alive && e.team !== b.team && !e.inVeh);
   if (foes.length && Math.random() < 0.6) { const f = foes[(Math.random() * foes.length) | 0]; return [f.x + rnd(-6, 6), f.z + rnd(-6, 6)]; }
@@ -2631,19 +2643,21 @@ function updateBot(b, dt) {
   if (b.think <= 0) {
     b.think = rnd(0.2, 0.35);
     let best = null, bd = 1e9;
+    const cl = TEAMY() && CALL[b.team];
     for (const e of ents.values()) {
       if (!e.alive || e.team === b.team) continue;
-      const d = Math.hypot(e.x - b.x, e.z - b.z);
-      if (d < bd && d < 65 && canSee(b, e)) { bd = d; best = e; }
+      const d = Math.hypot(e.x - b.x, e.z - b.z), sc = cl && cl.e === e && now - cl.t < 4 ? d * 0.6 : d; // sústredená paľba: terč, ktorý už ostreľuje tím
+      if (sc < bd && d < 65 && canSee(b, e)) { bd = sc; best = e; }
     }
     if (best) {
+      if (TEAMY()) CALL[b.team] = { x: best.x, z: best.z, e: best, t: now }; // hlásenie tímu: nepriateľ tu
       if (!b.vis || b.target !== best) b.seenAt = now;
       b.target = best; b.vis = true; b.goal = [best.x, best.z]; b.path = null;
     } else {
       b.vis = false;
       if (!b.path || !b.path.length || now > b.repath) {
         if (!b.goal || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.z) < 2 || Math.random() < 0.3) {
-          b.goal = huntGoal(b); b.car = carFor(b);
+          b.goal = TEAMY() ? squadGoal(b) : huntGoal(b); b.car = carFor(b);
           if (b.car) { b.trip = b.goal; b.goal = [b.car.x, b.car.z]; } // ďaleko: najprv k autu
         }
         b.path = findPath(GRID, b.x, b.z, b.goal[0], b.goal[1]) || [];
@@ -2671,8 +2685,15 @@ function updateBot(b, dt) {
     b.pitch += (wp - b.pitch) * Math.min(1, dt * 8);
     b.strafeT = (b.strafeT || 0) - dt;
     if (b.strafeT <= 0) { b.strafe = [-1, 0, 1][(Math.random() * 3) | 0]; b.strafeT = rnd(0.5, 1.5); }
-    const fw = dist > 24 ? 1 : dist < 6 ? -0.7 : 0, sy = Math.sin(b.yaw), cy = Math.cos(b.yaw);
+    const zt = TEAMY() && t.isZombie, fw = dist > (zt ? 34 : 24) ? 1 : dist < (zt ? 11 : 6) ? (zt ? -1 : -0.7) : 0, sy = Math.sin(b.yaw), cy = Math.cos(b.yaw); // pred zombíkmi cúvajú a strieľajú, nenabiehajú do nich
     mx = -sy * fw + cy * b.strafe; mz = -cy * fw - sy * b.strafe; speed = 4;
+    if (TEAMY()) {
+      if (b.hp < 35) { const al = nearAlly(b); if (al) { const ax = al.x - b.x, az = al.z - b.z, al_ = Math.hypot(ax, az) || 1; if (al_ > 4) { mx = ax / al_; mz = az / al_; speed = 5.4; } } } // zranený ustupuje k spolubojovníkovi
+      if (b.nades > 0 && dist > 9 && dist < 26 && now > (b.nadeCk || 0)) { // granát do skupiny
+        b.nadeCk = now + 0.7; let n = 0; for (const e of ents.values()) if (e.alive && e.team !== b.team && Math.hypot(e.x - t.x, e.z - t.z) < 5) n++;
+        if (n >= 4 && Math.abs(angDiff(b.yaw, wy)) < 0.3) throwNade(b);
+      }
+    }
     b.crouch = fw === 0 && b.strafe === 0 && dist > 10; // keď stojí a strieľa z diaľky, čupne si (menší cieľ)
     if (now - b.seenAt > D.react && Math.abs(angDiff(b.yaw, wy)) < 0.25) {
       if (b.rockets > 0 && dist > 14 && dist < 50 && now > (b.rpgT || 0)) { b.rpgT = now + rnd(6, 14); if (t.inVeh || Math.random() < 0.25) fireRpg(b); } // raketomet hlavne na vozidlá
@@ -2684,6 +2705,11 @@ function updateBot(b, dt) {
     if (d < 0.4) b.path.shift();
     else { mx = dx / d; mz = dz / d; b.yaw += clamp(angDiff(b.yaw, Math.atan2(-dx, -dz)), -6 * dt, 6 * dt); }
     b.pitch *= 0.9;
+  }
+  if (TEAMY() && (mx || mz)) for (const e of ents.values()) { // rozostupy: nezhlukujú sa na jednom mieste (jeden granát by ich vzal naraz)
+    if (e === b || !e.alive || e.team !== b.team || e.isZombie) continue;
+    const dx = b.x - e.x, dz = b.z - e.z, d2 = dx * dx + dz * dz;
+    if (d2 < 9 && d2 > 0.01) { const d = Math.sqrt(d2); mx += (dx / d) * 0.7; mz += (dz / d) * 0.7; }
   }
   const ml = Math.hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
@@ -2803,7 +2829,7 @@ function zombieTick(dt) {
   Z.brk = Z.on ? 0 : Math.max(0, Math.ceil(Z.breakUntil - now));
   if (!Z.on) {
     if (now < Z.breakUntil) return;
-    Z.wave++; Z.on = true; Z.toSpawn = 8 + Z.wave * 4 + (humans.length > 1 ? 6 : 0);
+    Z.wave++; Z.on = true; Z.toSpawn = 14 + Z.wave * 8 + (humans.length > 1 ? 12 : 0); // vlna 1: 22, vlna 10: 94, vlna 20: 174 zombíkov
     Z.bossDue = Z.wave % 5 === 0; // každá piata vlna: titan s družinou
     Z.dirs = pickDirs(Z.wave); // odkiaľ vlna príde (šípky na minimape)
     if (Z.wave % 3 === 0 || Math.random() < 0.45) dropCrate(crateSpot(), randSpec()); // špeciálna debna ďalej od základne
@@ -2818,7 +2844,7 @@ function zombieTick(dt) {
     if (Z.bossDue && titan(zs, bossSpot(humans), w, duo)) { Z.bossDue = false; Z.toSpawn = Math.max(0, Z.toSpawn - 9); }
     const e = zs.find((x) => !x.alive), p = zSpot(humans);
     if (e && p && Z.toSpawn > 0) { raise(e, zKind(w), p[0] + rnd(-4, 4), p[1] + rnd(-4, 4), w, duo); Z.toSpawn--; }
-    Z.next = now + Math.max(0.3, 1.1 - w * 0.05);
+    Z.next = now + Math.max(0.15, 0.7 - w * 0.04);
   }
   if (Z.toSpawn === 0 && alive === 0) {
     Z.on = false; Z.breakUntil = now + 15;
@@ -3603,6 +3629,7 @@ async function onStart(m) {
   if (match.story != null) storyBegin();
   enterPlay();
 }
+let tutAt = 0;
 function enterPlay() {
   state = 'play'; paused = false; show(null);
   lastMsg = performance.now();
@@ -3619,7 +3646,7 @@ function enterPlay() {
   newBag(); makePickups(); toggleBag(false); clearSpec();
   cash = 0; armor = false; dmgMul = 1; paidWave = 0; xpGain = 0;
   Object.assign(perk, { rel: 1, spd: 1, regen: 0, arm: 1 }); closePerks(); hintHouse = false;
-  if (!localStorage.getItem('svagor_tut')) { localStorage.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); paused = role === 'solo'; } // návod pri prvej hre
+  if (!localStorage.getItem('svagor_tut')) { localStorage.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); tutAt = performance.now(); paused = role === 'solo'; } // návod pri prvej hre
   buildVM(me.weapon);
   lockMouse();
   if (AC) for (const id of voiceFiles.keys()) { // repliky tejto hry sa načítajú vopred, aby hlas neskĺzol za titulkami; ostatné sa uvoľnia (telefón by držal ~40 MB zvuku)
@@ -3865,7 +3892,10 @@ function netTick(dt) {
   if (netT > 0) return;
   netT = 0.05;
   const e = [], vv = [];
-  for (const x of ents.values()) if (owns(x)) e.push([x.id, r2(x.x), r2(x.y), r2(x.z), r2(x.yaw), r2(x.pitch), Math.round(x.hp), x.alive ? 1 : 0, x.moving ? 1 : 0, x.zk | 0, x.crouch ? 1 : 0, x.lim | 0, x.lane ?? -1, x.chute ? 1 : 0]);
+  for (const x of ents.values()) if (owns(x)) {
+    if (x.isZombie && !x.alive) { if (x.sd) continue; x.sd = true; } else x.sd = false; // mŕtveho zombíka pošleme len raz
+    e.push([x.id, r2(x.x), r2(x.y), r2(x.z), r2(x.yaw), r2(x.pitch), Math.round(x.hp), x.alive ? 1 : 0, x.moving ? 1 : 0, x.zk | 0, x.crouch ? 1 : 0, x.lim | 0, x.lane ?? -1, x.chute ? 1 : 0]);
+  }
   for (const v of vehicles.values()) if (simV(v)) vv.push(vehPack(v));
   send(role === 'host' ? { t: 's', e, v: vv, tl: Math.round(timeLeft), zw: [Z.wave, Z.left, Z.brk, Z.evac, (Z.dirs || []).reduce((m, s) => m | (1 << s), 0)], sy: match.story != null ? storyPack() : undefined } : { t: 's', e, v: vv });
 }
@@ -4032,7 +4062,7 @@ let miniN = 0;
 
 // ---------- vykresľovanie ----------
 // vzdialenú postavu a pozemné vozidlo (pár pixelov) kreslí jedna spoločná kocka namiesto 5 – 8 dielov; zameranie hranicu posunie ďalej
-const FAR_N = 96, FAR_LOD = 150, farEnts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), FAR_N), farCol = new THREE.Color(), VEH_FAR = new THREE.Color(0x4b5240);
+const FAR_N = 160, FAR_LOD = 150, farEnts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), FAR_N), farCol = new THREE.Color(), VEH_FAR = new THREE.Color(0x4b5240);
 farEnts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); farEnts.setColorAt(0, farCol); farEnts.count = 0; farEnts.frustumCulled = false; scene.add(farEnts);
 let nFar = 0, lod = FAR_LOD;
 const CHUTE_GEO = new THREE.SphereGeometry(2, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2.6), chuteMat = new THREE.MeshLambertMaterial({ color: 0x6b7a4a, side: THREE.DoubleSide });
@@ -4064,7 +4094,7 @@ function animEnts(dt) {
     const v = e.view;
     const far = Math.abs(e.x - camera.position.x) + Math.abs(e.z - camera.position.z); // za hmlou ho aj tak nevidno, tak sa nekreslí
     const show = e !== me && !e.inVeh && (e.alive || now - e.deadAt < 3 || (match.mode === 'zombie' && !e.isZombie && !e.isBot)) && far < scene.fog.far * 1.5;
-    v.g.visible = show && far < lod * Math.max(1, v.g.scale.y);
+    v.g.visible = show && far < (e.isZombie ? Math.min(lod, 45) : lod) * Math.max(1, v.g.scale.y); // davy zombíkov: ďalej ako 45 m len kocka (málo vykreslení)
     if (show && !v.g.visible && e.alive) { const s = v.g.scale; farBox(e.x, e.y, e.z, e.yaw, 0.5 * s.x, 1.75 * s.y, 0.3 * s.z, e.isZombie ? v.mat.color : farCol.setHex(e.color)); }
     if (!v.g.visible) continue;
     e.tag.visible = far < 60;
@@ -4355,7 +4385,11 @@ $('bDaily').onclick = () => { // pravidlá dňa dočasne prepíšu nastavenia, l
   Object.assign(cfg, { map: 'mesto', mode: 'ffa', weather: 'day', diff: 1, bots: 5 }, dailyOf()[1]);
   role = 'solo'; startMatch();
 };
-$('tutX').onclick = () => { $('tut').classList.add('hidden'); paused = false; resumeT = performance.now(); lockMouse(); };
+const closeTut = () => { if ($('tut').classList.contains('hidden')) return; $('tut').classList.add('hidden'); paused = false; resumeT = performance.now(); lockMouse(); };
+$('tutX').onclick = closeTut;
+$('tut').addEventListener('pointerdown', (e) => { if (e.target === $('tut')) closeTut(); }); // ťuk mimo panela návod zavrie
+addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'Enter') closeTut(); });
+setInterval(() => { if (role !== 'solo' && !$('tut').classList.contains('hidden') && performance.now() - tutAt > 12000) closeTut(); }, 1000); // vo dvojici hra beží ďalej, návod sa zavrie sám
 $('tutT').innerHTML = (TOUCH
   ? ['👈 Ľavý palec: chôdza, ďaleko dopredu = šprint', '👉 Pravý palec: mierenie, PAĽ strieľa (dá sa pri tom ťahať)', 'MIER priblíži, ČUP spresní streľbu; zo šprintu a vo vzduchu sa strieľa zle', '1–5: puška, revolver, nôž, granát, raketomet', '🎒 batoh a obchod · 📍 označí miesto švagrovi', 'Pri vozidle sa ukáže NASTÚPIŤ, v aute BRZDA = ručná brzda']
   : ['WASD chôdza, Shift šprint, myš mierenie, pravé tlačidlo priblíži', 'C čupnúť (presnejšia streľba), Medzerník skok, R nabiť', '1–5: puška, revolver, nôž, granát, raketomet', 'B batoh a obchod · G označí miesto švagrovi', 'F nastúpiť do vozidla, v aute Medzerník = ručná brzda']

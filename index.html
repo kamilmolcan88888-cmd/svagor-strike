@@ -184,6 +184,8 @@ body.touch #pop div { font-size: 18px; }
 #perks { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 7; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.7); padding: 8px 10px; border-radius: 10px; font-weight: 900; font-size: 12px; white-space: nowrap; }
 #perks .ibtn { min-width: 96px; color: #fff; }
 #tut { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); padding: 10px; }
+#tut .panel { max-height: calc(100% - 4px); overflow-y: auto; }
+#tut #tutX { position: sticky; bottom: 0; }
 #tut ul { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; text-align: left; }
 #touch .tb { transform: scale(var(--bs, 1)); }
 /* presunuté tlačidlo: left/top z nastavení = stred tlačidla */
