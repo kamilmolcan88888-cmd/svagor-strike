@@ -52,7 +52,7 @@ export const MAPS = {
   karibik: { name: 'Karibik – Ostrovy', short: 'Karibik', info: 'najväčšia · 2 letiská, stíhačky, lietadlá, bombardéry, vrtuľníky', half: 420, sky: 0x8ecae6, fog: [160, 720] },
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
   sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
-  komenskeho: { name: 'Sídlisko – Zombie', short: 'Sídlisko', info: 'spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+  komenskeho: { name: 'Lipany – Zombie', short: 'Lipany', info: 'celé mesto Lipany · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
 };
 
 function sklad() {
@@ -588,7 +588,7 @@ function karibik() {
   A.push(B(-333, 0, 7, -327, 20, 13, 'building', 0xf0f0f0), B(-334, 20, 6, -326, 23, 14, 'roof'), B(-322, 0, 0, -316, 1.1, 1.2, 'sandbag'));
   const land = (x, z, k) => (((x) / 300) ** 2 + ((z + 230) / 150) ** 2) <= k * k; // na ostrove A (k = koľko od stredu po pobrežie)
   const air = (x, z) => x > -215 && x < 205 && z > -345 && z < -225; // letisko: bez skál a paliem
-  for (let i = 0, n = 0; n < 45 && i < 3000; i++) { // palmy pri pobreží
+  for (let i = 0, n = 0; n < 130 && i < 6000; i++) { // palmy pri pobreží
     const a = r() * 2 * P, d = 0.72 + r() * 0.22, x = Math.round(Math.cos(a) * 300 * d), z = Math.round(-230 + Math.sin(a) * 150 * d);
     if (air(x, z) || Math.abs(x) < 14 || blockedAt(A, x, z, 3)) continue;
     A.push(B(x - 0.3, 0, z - 0.3, x + 0.3, 7, z + 0.3, 'trunk'), B(x - 2.2, 6.4, z - 2.2, x + 2.2, 7.4, z + 2.2, 'leaves')); n++;
@@ -597,6 +597,15 @@ function karibik() {
     const x = Math.round((r() * 2 - 1) * 260), z = Math.round(-230 + (r() * 2 - 1) * 120), w = 2 + r() * 5, d = 2 + r() * 5, h = 1.2 + r() * 3;
     if (!land(x, z, 0.8) || air(x, z) || Math.abs(x) < 14 || blockedAt(A, x, z, 6)) continue;
     A.push(B(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, 'rock')); n++;
+  }
+  // zeleň, kopce a obec: hustejšie palmy, kríky, terasovité kopce (stupne 0,5 m sa dajú vyliezť) a domy v dedine
+  const hill = (cx, cz, rx, rz, n) => { for (let i = 0; i < n; i++) { const k = 1 - i / n; A.push(B(cx - rx * k, 0, cz - rz * k, cx + rx * k, 0.5 * (i + 1), cz + rz * k, 'grass')); } };
+  for (const [x, z, rx, rz, n] of [[-235, -150, 38, 28, 7], [225, -140, 42, 30, 8], [255, -275, 30, 24, 6], [-255, -285, 34, 26, 6], [-60, -110, 26, 20, 5], [90, -325, 20, 14, 4]]) if (land(x, z, 0.92) && !blockedAt(A, x, z, 4)) hill(x, z, rx, rz, n);
+  for (const [x, z, c] of [[-190, -130, 0xe8d8b8], [-165, -118, 0xc9d6c0], [-205, -108, 0xe3b8a2], [170, -115, 0xd9c7a0], [195, -138, 0xb9cbd6], [150, -95, 0xe6d3b0], [-280, -215, 0xd6c3a4], [270, -210, 0xc5d8c0]]) if (land(x, z, 0.92) && !blockedAt(A, x, z, 6)) A.push(B(x - 6, 0, z - 5, x + 6, 6, z + 5, 'building', c), B(x - 6.5, 6, z - 5.5, x + 6.5, 6.6, z + 5.5, 'roof'));
+  for (let i = 0, n = 0; n < 70 && i < 4000; i++) { // kríky a zelené pásy
+    const x = Math.round((r() * 2 - 1) * 270), z = Math.round(-230 + (r() * 2 - 1) * 125);
+    if (!land(x, z, 0.88) || air(x, z) || Math.abs(x) < 14 || blockedAt(A, x, z, 3)) continue;
+    A.push(B(x - 1.1, 0, z - 1.1, x + 1.1, 1.3, z + 1.1, 'hedge')); n++;
   }
   const bv = [
     { type: 'jet', x: -185, z: -323, yaw: -P / 2 }, { type: 'jet', x: -185, z: -309, yaw: -P / 2 }, // stíhačky na začiatku dráhy

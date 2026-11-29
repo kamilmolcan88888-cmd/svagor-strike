@@ -1524,7 +1524,7 @@ function airFx(v, dt) {
 function airFor(b) {
   if (MAP.half < 300 || match.mode === 'zombie' || b.npc) return null;
   const pool = [...ents.values()].filter((o) => o.isBot && !o.npc && (match.mode !== 'tdm' || o.team === b.team));
-  if (pool.filter((o) => AIR.has(vehicles.get(o.inVeh)?.type)).length >= Math.max(1, Math.round(pool.length * 0.4))) return null;
+  if (pool.filter((o) => AIR.has(vehicles.get(o.inVeh)?.type)).length >= Math.max(1, Math.round(pool.length * 0.15))) return null; // Karibik: menej pilotov botov, lietadlá hráča neprestrelia hneď po zrodení
   const free = [...vehicles.values()].filter((v) => AIR.has(v.type) && v.alive && !v.driver && v.y < 3 && (match.mode === 'tdm' ? (v.z < 0) === (b.team === 'A') : Math.hypot(v.x - b.x, v.z - b.z) < 320));
   const wgt = { jet: 3, heli: 3, plane: 1.5, bomber: 1.2 };
   let r = Math.random() * free.reduce((a, v) => a + wgt[v.type], 0);
@@ -3947,7 +3947,7 @@ function enterPlay() {
   if (horrorOn()) { ambStart(); horror.evtAt = now + 8; showIntro(); } else ambStop();
 }
 const INTRO = { day: 'Šero. Z polí sa niečo blíži.', night: 'Noc. Svetlá na sídlisku zhasínajú.', rain: 'Búrka. Nebudeš ich počuť prichádzať.' };
-function showIntro(title = 'SÍDLISKO', sub = INTRO[weather] || INTRO.day) { // úvodný titulok ako vo filme: čierna, nápis, pomaly sa objaví sídlisko
+function showIntro(title = 'LIPANY', sub = INTRO[weather] || INTRO.day) { // úvodný titulok ako vo filme: čierna, nápis, pomaly sa objaví sídlisko
   const el = $('intro');
   el.querySelector('h1').textContent = title; $('introS').textContent = sub;
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
