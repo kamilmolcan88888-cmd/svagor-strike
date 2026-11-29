@@ -6,7 +6,7 @@ import { LINES, SPEAKERS } from './pribeh.js';
 import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
-const TOUCH = matchMedia('(pointer: coarse)').matches;
+const TOUCH = matchMedia('(pointer: coarse)').matches || location.search.includes('touch'); // ?touch = dotykové rozhranie aj na počítači (test)
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -287,7 +287,8 @@ function rainMask() {
   p.needsUpdate = true;
 }
 // ---------- kvalita ----------
-const QL = [[TOUCH ? 0.8 : 1, false], [TOUCH ? 1.15 : 1.5, true], [TOUCH ? 1.5 : 2, true]]; // [max. pixel ratio, tiene]
+const IPHONE = TOUCH && devicePixelRatio >= 3; // iPhone 15 / 15 Pro Max: 3× displej s výkonným čipom, stačí 1,5–2× (nie plných 3×)
+const QL = [[TOUCH ? (IPHONE ? 1 : 0.8) : 1, false], [TOUCH ? (IPHONE ? 1.5 : 1.15) : 1.5, true], [TOUCH ? (IPHONE ? 2 : 1.5) : 2, true]]; // [max. pixel ratio, tiene]
 const QN = ['nízka', 'stredná', 'vysoká'];
 let qLevel = -1, qBad = 0, fps = 60;
 function setQuality(l) {
