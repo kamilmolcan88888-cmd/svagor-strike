@@ -51,6 +51,15 @@ const LNCH = {
   stinger: { n: 'FIM-92 Stinger', vw: 'stinger', rk: 2, rate: 3, len: 1.0, hom: 'air', info: 'navádzaný na lietadlá' },
 };
 const LKEYS = Object.keys(LNCH);
+// granáty na výber (slot 4): druh, kusy v ruke, popis
+const NADE = {
+  frag: { n: 'M67 trieštivý', vw: 'grenade', k: 2, info: 'klasický, 7 m' },
+  mini: { n: 'Mini granáty', vw: 'nmini', k: 2, info: 'hodí 3 malé naraz, každý 4 m' },
+  smoke: { n: 'Dymový', vw: 'nsmoke', k: 3, info: 'biely dym 12 s, kryje pred zrakom' },
+  fire: { n: 'Zápalný', vw: 'nfire', k: 2, info: 'ohnivá škvrna 9 s' },
+  flash: { n: 'Oslepujúci', vw: 'nflash', k: 2, info: 'oslepí a omráči zombíkov i ľudí v dosahu' },
+};
+const NKEYS = Object.keys(NADE);
 const SLOTS = ['', 'revolver', 'knife', 'grenade', 'rpg'];
 // cez čo guľka prejde a koľko jej ostane (× prieraznosť zbrane); kameň a betón ju zastavia
 const PEN = { crate: 0.6, trunk: 0.6, hedge: 0.95, leaves: 0.95, container: 0.45, garage: 0.45, stairs: 0.4, roof: 0.4, hangar: 0.45, sandbag: 0.2 };
@@ -80,6 +89,10 @@ const VW = {
   jetgun: { n: 'Kanón', s: '✈', rate: 0.06, dmg: 16, spread: 0.014, snd: 'ar' },
   missile: { n: 'Rakety', s: '🚀', rate: 1.5, proj: [120, 0, 6.5, 150, 0.28], snd: 'rocket' },
   grenade: { n: 'Granát', s: '💣', proj: [19, 9.8, 7, 160, 0.09], snd: 'knife', fuse: 2.5 },
+  nmini: { n: 'Mini granát', s: '💣', proj: [18, 9.8, 4, 95, 0.06], snd: 'knife', fuse: 1.8 },
+  nsmoke: { n: 'Dymový granát', s: '💨', proj: [18, 9.8, 1, 0, 0.08], snd: 'knife', fuse: 1.6 },
+  nfire: { n: 'Zápalný granát', s: '🔥', proj: [17, 9.8, 4, 30, 0.08], snd: 'knife', fuse: 1.6 },
+  nflash: { n: 'Oslepujúci granát', s: '✨', proj: [19, 9.8, 9, 0, 0.08], snd: 'knife', fuse: 1.5 },
   rpg: { n: 'Raketomet', s: '🚀', proj: [70, 1.5, 6, 170, 0.2], snd: 'rocket' },
   law: { n: 'M72 LAW', s: '🚀', proj: [105, 0.6, 5, 150, 0.16], snd: 'rocket' },
   pzf: { n: 'Panzerfaust 3', s: '🚀', proj: [165, 0.8, 8, 260, 0.22], snd: 'rocket' },
@@ -99,10 +112,11 @@ const ZCASH = [10, 15, 50, 20, 1000, 25, 40, 15]; // odmena za druh zombíka
 const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   nade: ['Granáty a rakety', '💣', 60, 'doplní 2 + 2'], medkit: ['Lekárnička', '🩹', 80, 'do batohu'], morf: ['Morffilum', '💉', 60, 'do batohu'],
   barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'],
+  jet: ['Jetpack', '🚀', 250, '10 s lietania'], nocne: ['Nočné videnie', '🥽', 100, '30 s'],
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
 };
 const ZN = 64, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
-const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], drone: ['Dron', '🚀 DRON'], napalm: ['Napalm', '🔥 NAPALM'], atom: ['Atómovka', '☢ ATÓMOVKA'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
+const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], drone: ['Dron', '🚀 DRON'], kamikaze: ['Kamikadze dron', '🛸 KAMIKADZE'], bio: ['Jedovatý plyn', '☣ PLYN'], nfire: ['Zápalný granát', '🔥'], napalm: ['Napalm', '🔥 NAPALM'], atom: ['Atómovka', '☢ ATÓMOVKA'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
 const wShort = (k) => W[k]?.s || VW[k]?.s || WN[k]?.[1] || '💥';
 const DIFF = [{ err: 0.055, react: 0.8 }, { err: 0.032, react: 0.5 }, { err: 0.018, react: 0.3 }];
@@ -112,10 +126,11 @@ const CAR_COL = [0xc0392b, 0x2e86de, 0xecf0f1, 0xf1c40f, 0x27ae60, 0x34495e];
 const MATCH_TIME = 360;
 const PREFIX = 'svagorstrike-v1-';
 
-const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'zombie', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'komenskeho', weather: 'day', btn: 1, music: 0.6, voice: true, ff: true, padSens: 1, padInvert: false, launcher: 'rpg', hud2: 1 }, JSON.parse(localStorage.getItem('svagor_cfg') || '{}')); // nový hráč začína hordou na sídlisku
+const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'zombie', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'komenskeho', weather: 'day', btn: 1, music: 0.6, voice: true, ff: true, padSens: 1, padInvert: false, launcher: 'rpg', nade: 'frag' }, JSON.parse(localStorage.getItem('svagor_cfg') || '{}')); // nový hráč začína hordou na sídlisku
 if (!MAPS[cfg.map] || MAPS[cfg.map].hidden) cfg.map = 'mesto';
 if (!WKEYS.includes(cfg.weapon)) cfg.weapon = 'ak47';
 if (!LNCH[cfg.launcher]) cfg.launcher = 'rpg';
+if (!NADE[cfg.nade]) cfg.nade = 'frag';
 const saveCfg = () => localStorage.setItem('svagor_cfg', JSON.stringify(cfg));
 const myName = () => cfg.name || 'Hráč';
 
@@ -138,7 +153,8 @@ function renderRank() { // riadok s hodnosťou v menu + tlačidlá zbraní so z�
   const r = rankOf(xp);
   $('rank').textContent = `⭐ ${RANKS[r]} · ${xp} XP` + (r < RANKS.length - 1 ? ` · ${RANKS[r + 1]} o ${rankAt(r + 1) - xp} XP` : '');
   for (const box of document.querySelectorAll('.wsel')) box.innerHTML = WKEYS.map((k) => `<button class="wbtn${k === cfg.weapon ? ' sel' : ''}" data-w="${k}" title="${esc(W[k].n)}"><img class="wic" alt="" src="${weaponIcon(k)}"><small>${esc(W[k].n)}</small></button>`).join('')
-    + '<div class="lsel">' + LKEYS.map((k) => `<button class="lbtn${k === cfg.launcher ? ' sel' : ''}" data-l="${k}" title="${esc(LNCH[k].info)}"><img class="wic" alt="" src="${weaponIcon('L_' + k)}"><small>${esc(LNCH[k].n)}</small></button>`).join('') + '</div>';
+    + '<div class="lsel">' + LKEYS.map((k) => `<button class="lbtn${k === cfg.launcher ? ' sel' : ''}" data-l="${k}" title="${esc(LNCH[k].info)}"><img class="wic" alt="" src="${weaponIcon('L_' + k)}"><small>${esc(LNCH[k].n)}</small></button>`).join('') + '</div>'
+    + '<div class="lsel">' + NKEYS.map((k) => `<button class="lbtn nbtn${k === cfg.nade ? ' sel' : ''}" data-n="${k}" title="${esc(NADE[k].info)}"><img class="wic" alt="" src="${weaponIcon('grenade')}"><small>${esc(NADE[k].n)}</small></button>`).join('') + '</div>';
 }
 const myGun = () => (match.mode === 'gun' ? GG[Math.min(me.kills, GG.length - 1)] : cfg.weapon);
 function setGun(e) { // preteky zbraní: zbraň podľa počtu zabití
@@ -192,7 +208,19 @@ sky.renderOrder = -1; sky.frustumCulled = false;
 const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(26, 20), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false, depthWrite: false }));
 sunDisc.position.set(28, 60, 18).normalize().multiplyScalar(560); sunDisc.lookAt(0, 0, 0);
 sky.add(sunDisc); scene.add(sky);
-function setSky(hex) {
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // mäkšie okraje tieňov
+// oblaky: veľké mäkké škvrny vysoko nad mapou, pomaly plávajú (spoločná textúra, 12 spritov; vytvoria sa pri prvom snímku, keď existuje glowTex)
+let clouds = null;
+function tickClouds(dt) {
+  if (!clouds) {
+    clouds = new THREE.Group();
+    for (let i = 0; i < 12; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, fog: false })); s.scale.set(rnd(90, 180), rnd(28, 50), 1); s.position.set(rnd(-450, 450), rnd(150, 230), rnd(-450, 450)); clouds.add(s); }
+    scene.add(clouds);
+  }
+  clouds.visible = weather === 'day';
+  for (const s of clouds.children) { s.position.x += 3 * dt; if (s.position.x > 480) s.position.x = -480; }
+  clouds.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9);
+}function setSky(hex) {
   const p = sky.geometry.attributes.position, c = sky.geometry.attributes.color, h = new THREE.Color(hex), z = new THREE.Color(hex).multiply(new THREE.Color(0.42, 0.6, 0.95)), t = new THREE.Color();
   for (let i = 0; i < p.count; i++) { t.lerpColors(h, z, Math.sqrt(Math.min(1, Math.max(0, p.getY(i) / 600)))); c.setXYZ(i, t.r, t.g, t.b); }
   c.needsUpdate = true;
@@ -568,7 +596,7 @@ function resetBreaks() {
 }
 // ťažký výbuch vyrazí do múru dieru: z boxu ostanú kusy okolo diery (dá sa ňou prejsť aj strieľať), kusy múru odletia
 // dieru počíta hostiteľ a posiela ju hosťovi, aby nové boxy mali u oboch rovnaké poradie
-const HOLE = { law: 1.1, pzf: 1.9, javelin: 1.2, stinger: 0.9, rpg: 1.3, cannon: 1.2, missile: 1.2, rocket: 0.9, bomb: 2.2, air: 1.8, drone: 1.8 }; // polovica šírky diery v metroch
+const HOLE = { kamikaze: 1.4, law: 1.1, pzf: 1.9, javelin: 1.2, stinger: 0.9, rpg: 1.3, cannon: 1.2, missile: 1.2, rocket: 0.9, bomb: 2.2, air: 1.8, drone: 1.8 }; // polovica šírky diery v metroch
 const CARVE = new Set(['wall', 'house', 'houseup', 'building', 'concrete', 'hesco', 'container', 'hangar', 'sandbag', 'pillar']); // okraj mapy (outer) nie
 const carves = []; // [stred, r] v poradí vzniku (hosť, ktorý sa pripojí neskôr, ich zopakuje)
 let boxN0 = 0; // koľko boxov má mapa bez dier
@@ -671,10 +699,11 @@ function decorate(group) {
     const L = st < 0.45 ? LF : LS;
     L.bulbs.push(new THREE.BoxGeometry(0.3, 0.08, 0.5).rotateY(ry).translate(hx, 5.13, hz)); L.lit.push(hx, 5.05, hz); LAMPS.push([hx, 5.05, hz, L === LF]);
   };
-  const tree = (x, z) => {
-    const k = 0.8 + R() * 0.5, c = TREE[Math.floor(R() * 3)];
-    solid.push(colGeo(new THREE.CylinderGeometry(0.16, 0.24, 3, 6).translate(x, 1.5, z), 0x6a4a2a));
-    ball(c, 1.9 * k, x, 3.9, z, 0.8); ball(shade(c, 1.15), 1.2 * k, x + 0.4, 5.1, z - 0.3, 0.8);
+  const tree = (x, z) => { // kmeň s konármi a štyri koruny rôznych odtieňov
+    const k = 0.8 + R() * 0.5, c = TREE[Math.floor(R() * 3)], th = 3 + R() * 1.2;
+    solid.push(colGeo(new THREE.CylinderGeometry(0.14, 0.26, th, 7).translate(x, th / 2, z), 0x6a4a2a));
+    box(0x6a4a2a, 0.09, 1.2, 0.09, x + 0.45, th - 0.2, z, 0.7); box(0x6a4a2a, 0.09, 1.0, 0.09, x - 0.4, th - 0.4, z + 0.2, -0.7);
+    ball(c, 1.9 * k, x, th + 0.9, z, 0.8); ball(shade(c, 1.15), 1.3 * k, x + 0.6, th + 1.8, z - 0.3, 0.8); ball(shade(c, 0.85), 1.4 * k, x - 0.8, th + 0.6, z + 0.5, 0.8); ball(shade(c, 1.25), 0.9 * k, x + 0.1, th + 2.6, z + 0.2, 0.9);
   };
   for (const b of BOXES) { // domy z boxov: sokel, atika, dvere s markízou, vzduchotechnika a komín na streche
     if (b.k !== 'building' || b.hide) continue;
@@ -736,9 +765,21 @@ function decorate(group) {
       }
     }
     const roadD = (x, z) => { let d = 1e9; for (const s of segs) d = Math.min(d, distSeg(x, z, s[0], s[1]) - s[2] / 2); return d; };
+    let bal = 0;
     for (const b of J.buildings) {
       if (b.kind === 'garage') continue;
       const xs = b.poly.map((p) => p[0]), zs = b.poly.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      if (b.kind === 'bytovka' && bal < 560 && Math.hypot(cx - (J.pois?.base?.[0] ?? 0), cz - (J.pois?.base?.[1] ?? 0)) < 170) { // balkóny: dosky so zábradlím na dvoch dlhých stenách panelákov, na 2. a 3. poschodí
+        const es = b.poly.map((p, i) => [p, b.poly[(i + 1) % b.poly.length]]).filter(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 12).sort((a, c) => Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) - Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1])).slice(0, 2);
+        for (const [p, q] of es) {
+          const L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, nx = uz, nz = -ux, ry = Math.atan2(ux, uz) + Math.PI / 2, out = (x, z) => inPoly(b.poly, x + nx * 0.8, z + nz * 0.8);
+          const sg = out((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) ? -1 : 1; // nahor od budovy
+          for (let t = 4; t < L - 3 && bal < 560; t += 6) for (const fy of [4.4, 7.4]) {
+            const mx = p[0] + ux * t + nx * 0.75 * sg, mz = p[1] + uz * t + nz * 0.75 * sg;
+            box(0xb9bdc2, 1.8, 0.14, 1.4, mx, fy, mz, ry); box(0x7d848c, 1.8, 0.8, 0.05, mx + nx * 0.68 * sg, fy + 0.47, mz + nz * 0.68 * sg, ry); bal += 2;
+          }
+        }
+      }
       if (b.kind === 'bytovka' || b.kind === 'industrial' || b.roof === 'flat') { // strojovňa výťahu a anténa (nie na základni, tam sa po streche chodí)
         if (b.id !== J.pois?.baseBuildingId && x1 - x0 > 6 && z1 - z0 > 6 && inPoly(b.poly, cx, cz)) { box(0x8a8d90, 3, 2, 3, cx, b.h + 1, cz); box(0x3a3d42, 0.06, 3, 0.06, cx + 1, b.h + 3.5, cz + 1); }
       } else if (b.roof !== 'spire' && b.kind !== 'tower') { const rh = Math.min(x1 - x0, z1 - z0) * 0.4; box(0x8a4a3a, 0.6, rh * 0.1 + 1.2, 0.6, cx + (x1 - x0) * 0.25, b.h + rh * 0.45 + 0.5, cz); } // komín
@@ -960,7 +1001,7 @@ function spawn(e) {
     if (d > bd) { bd = d; best = s; }
   }
   Object.assign(e, { x: best[0] + rnd(-1, 1), y: 0.05, z: best[1] + rnd(-1, 1), vy: 0, chute: false, ride: null, hp: 100, alive: true, spawnProt: now + 1.5, pitch: 0, reloadEnd: 0, inVeh: null, crouch: false,
-    ammo: W[e.weapon].mag, primary: e.weapon, slot: 0, ammoBy: {}, nades: 2, rockets: (LNCH[e.lk] || LNCH.rpg).rk, kx: 0, kz: 0, nextShot: 0, lastHurt: -99, path: null, vis: false, target: null, goal: null, burst: 0 });
+    ammo: W[e.weapon].mag, primary: e.weapon, slot: 0, ammoBy: {}, nades: (NADE[e.gk] || NADE.frag).k, rockets: (LNCH[e.lk] || LNCH.rpg).rk, kx: 0, kz: 0, nextShot: 0, lastHurt: -99, path: null, vis: false, target: null, goal: null, burst: 0 });
   e.yaw = Math.atan2(e.x, e.z); // tvárou do stredu mapy
   const av = e.isBot && airFor(e);
   if (av) { e.x = av.x; e.y = av.y; e.z = av.z; e.airOk = null; tryEnter(av, e.id); } // pilot sa oživí v kabíne
@@ -1652,7 +1693,20 @@ function covered(x, y, z, tx, ty, tz) {
   return d > 0.5 && rayMap([x, y, z], [dx / d, dy / d, dz / d], RAY, d) < d - 0.4;
 }
 // výbuch: každý hráč poškodí len to, čo sám počíta (svojich vojakov a svoje vozidlá)
+const smokes = [];
 function doBoom(x, y, z, r, dmg, by, w, net) {
+  if (w === 'nsmoke' || w === 'nflash') { // dymový a oslepujúci granát nič nepoškodia
+    if (w === 'nsmoke') { smokes.push({ x, y: Math.max(0.2, y), z, until: now + 12 }); sfx('knife', 0.8); }
+    else {
+      sfx('boom', 0.5); burst([x, y + 0.5, z], 0xffffff, 18, 6, 1.6, 0.3, 0, 3, true);
+      const dm = me?.alive && !me.inVeh ? Math.hypot(me.x - x, me.y - y, me.z - z) : 99;
+      if (dm < 16 && !covered(x, y, z, me.x, me.y + 1.5, me.z)) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = clamp(1.2 - dm / 20, 0.3, 1); requestAnimationFrame(() => { f.style.transition = 'opacity 3s ease-out'; f.style.opacity = 0; }); concuss(clamp(1.1 - dm / 18, 0.3, 1)); }
+      for (const e of ents.values()) if (e.isZombie && e.alive && Math.hypot(e.x - x, e.z - z) < 12) { e.stag = now + 3.5; e.nextAtk = Math.max(e.nextAtk || 0, now + 2.5); }
+    }
+    if (net) send({ t: 'boom', p: [x, y, z].map(r2), r, d: dmg, by, w });
+    return;
+  }
+  if (w === 'nfire') for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28, fx = x + (i ? Math.cos(a) * 1.8 : 0), fz = z + (i ? Math.sin(a) * 1.8 : 0); fires.push({ x: fx, z: fz, y: groundAt(fx, fz), by, until: now + 9, ae: 0, se: 0 }); }
   if (HOLE[w] && role !== 'guest') { const c = [x, y, z].map(r2); if (blast(c, HOLE[w])) send({ t: 'cv', p: c, r: HOLE[w] }); } // diera v múre skôr, než sa kreslia stopy a počíta kryt
   if (VW[w]?.acid) { burst([x, y, z], 0x9be03a, 12, 3, 0.16, 0.6, 9); burst([x, y, z], 0x5c8a1a, 4, 1, 0.5, 0.7, 0, 1.2); } // kyselina, nie výbuch
   else if (w === 'stomp') stompFx(x, y, z, r);
@@ -2396,9 +2450,12 @@ function melee(e) {
 function throwNade(e) {
   if (!e.alive || now < e.nextShot || !(e.nades > 0)) return;
   e.nades--; e.nextShot = now + W.grenade.rate;
-  const d = dirOf(e.yaw, e.pitch + 0.12), a = eye(e), vel = d.map((v) => r2(v * 19));
-  launch('grenade', a, vel, e.id, null, true);
-  send({ t: 'p', k: 'grenade', a: a.map(r2), d: vel, by: e.id });
+  const N = NADE[e.gk] || NADE.frag, a = eye(e), fan = N.vw === 'nmini' ? [-0.12, 0, 0.12] : [0]; // mini: tri naraz do vejára
+  for (const off of fan) {
+    const d = dirOf(e.yaw + off, e.pitch + 0.12), vel = d.map((v) => r2(v * 19));
+    launch(N.vw, a, vel, e.id, null, true);
+    send({ t: 'p', k: N.vw, a: a.map(r2), d: vel, by: e.id });
+  }
   vmKick = 1.2;
 }
 // raketomet: 2 rakety na život, letí rovno a mierne klesá, výbuch ničí aj vozidlá
@@ -2518,7 +2575,7 @@ function buy(k) {
   if (k === 'dmg' && dmgMul > 1.7) return toast('Silnejšie to už nejde');
   if (k === 'barr' && !placeBarr()) return;
   cash -= S[2];
-  if (k === 'nade') { me.nades = 2; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; } else if (k === 'barr') toggleBag(false); else if (k === 'armor') armor = true; else if (k === 'dmg') dmgMul += 0.25; else bag[k] = (bag[k] || 0) + 1;
+  if (k === 'nade') { me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; } else if (k === 'barr') toggleBag(false); else if (k === 'armor') armor = true; else if (k === 'dmg') dmgMul += 0.25; else bag[k] = (bag[k] || 0) + 1;
   sfx('ready'); pop(S[1] + ' ' + S[0].toUpperCase());
   renderBag();
 }
@@ -2583,6 +2640,9 @@ const SPEC = { // názov, znak, popis, váha pri náhode, polomer na mape
   napalm: ['Napalm', '🔥', 'lietadlo zapáli 50 m dlhú ohnivú stenu naprieč pred tebou na 15 s', 25, 0],
   posily: ['Posily', '🪖', 'traja vojaci zoskočia s padákom na 90 s', 22, 6],
   atom: ['Atómovka', '☢️', 'zničí všetko do 55 m – aj teba', 8, 55],
+  kamikaze: ['Kamikadze dron', '🛸', 'zaletí na označený cieľ a vybuchne do neho', 22, 6],
+  jed: ['Jedovatý dron', '☣️', 'zavesí sa nad cieľ a 10 s sype bio-smrad (8 poškodenia za 0,5 s)', 16, 7],
+  dgranat: ['Granátový dron', '💣', 'zavesí sa nad cieľ a zhodí 5 granátov', 16, 8],
 };
 const SKEYS = Object.keys(SPEC), RNAMES = ['Kováč', 'Hrušovský', 'Baláž'];
 let specs = {}, crateN = 0, crateAt = 0, tsel = null, tgt = null, tmapAt = 0;
@@ -2679,12 +2739,76 @@ function specFx(k, by, [x, z], d, team) {
       const [px, pz] = nearFree(x + (i - 1) * 3, z + rnd(-2, 2));
       Object.assign(r, { x: px, z: pz, y: 28 + i * 4, vy: 0, hp: 100, alive: true, chute: true, spawnProt: 0, inVeh: null, weapon: 'ak47', ammo: 30, rockets: 1, leaveAt: now + 90, target: null, vis: false, path: null, goal: null, kx: 0, kz: 0 });
     });
+  } else if (k === 'kamikaze' || k === 'jed' || k === 'dgranat') { // útočný dron priletí od teba k cieľu
+    const o = ents.get(by), sx = o ? o.x : x - 40, sz = o ? o.z : z, y0 = o ? o.y + 14 : 30;
+    const m = droneModel(k); m.position.set(sx, y0, sz); scene.add(m);
+    flyers.push({ k, by, m, x: sx, y: y0, z: sz, tx: x, tz: z, t0: now, drop: 0, gasT: 0, spin: 0 });
+    sfx('uav', 0.7); if (foe) pop('⚠ NEPRIATEĽSKÝ DRON!', 'red'); else pop(SPEC[k][1] + ' ' + SPEC[k][0].toUpperCase());
   } else if (k === 'atom') { // odpočítavanie so sirénou, potom výbuch
     const ring = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(55 / 6); ring.position.set(x, groundAt(x, z) + 0.2, z); scene.add(ring);
     pop('☢ ATÓMOVKA · 5', 'red');
     for (let i = 0; i < 5; i++) later(i, () => { sfx('siren', 0.6); if (i) pop('☢ ' + (5 - i), 'red'); });
     later(5, () => { scene.remove(ring); ring.material.dispose(); nuke(by, x, z); });
+  }
+}
+// útočné drony: štvorrotorový model, let k cieľu; kamikadze sa zrazí a vybuchne, jedovatý visí a sype plyn, granátový visí a zhadzuje granáty
+const flyers = [], gases = [];
+function droneModel(k) {
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.55), new THREE.MeshLambertMaterial({ color: k === 'jed' ? 0x3a5a2a : k === 'dgranat' ? 0x4a4a52 : 0x6a2a24 }));
+  g.add(body); g.rotors = [];
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.05), new THREE.MeshLambertMaterial({ color: 0x1c1d20 })); arm.position.set(sx * 0.3, 0.02, sz * 0.3); arm.rotation.y = sx * sz * Math.PI / 4; g.add(arm);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.015, 10), new THREE.MeshBasicMaterial({ color: 0xcfd4da, transparent: true, opacity: 0.45 })); r.position.set(sx * 0.42, 0.1, sz * 0.42); g.add(r); g.rotors.push(r);
+  }
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: k === 'jed' ? 0x7aff3a : 0xff3020 })); eye.position.set(0, -0.02, -0.3); g.add(eye);
+  g.scale.setScalar(1.8);
+  return g;
+}
+function tickFlyers(dt) {
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const F = flyers[i], o = ents.get(F.by), age = now - F.t0, gy = groundAt(F.tx, F.tz);
+    let done = false;
+    const hover = F.k === 'jed' || F.k === 'dgranat', ty = hover ? gy + 13 : gy + 1.2, sp = F.k === 'kamikaze' ? 30 : 20;
+    const dx = F.tx - F.x, dy = ty - F.y, dz = F.tz - F.z, d = Math.hypot(dx, dy, dz) || 1;
+    if (F.k === 'kamikaze' || d > 1.5) {
+      const st = Math.min(d, sp * dt), nx = F.x + (dx / d) * st, ny = F.y + (dy / d) * st, nz = F.z + (dz / d) * st;
+      if (F.k === 'kamikaze' && rayMap([F.x, F.y, F.z], [dx / d, dy / d, dz / d], RAY, st + 0.4) < st + 0.4) { doBoom(F.x + (dx / d) * 0.3, F.y, F.z + (dz / d) * 0.3, 5.5, 260, F.by, 'kamikaze', false); done = true; } // trafí prekážku po ceste: vybuchne tam
+      else if (F.k === 'kamikaze' && d - st < 1.2) { doBoom(F.tx, ty, F.tz, 5.5, 260, F.by, 'kamikaze', false); done = true; }
+      F.x = nx; F.y = ny; F.z = nz;
+      F.m.rotation.y = Math.atan2(-dx, -dz); F.m.rotation.x = clamp(-st * 0.01, -0.3, 0);
+    } else { // visí nad cieľom
+      F.hov = F.hov ?? now;
+      if (F.k === 'jed') {
+        for (F.gasT += dt * 40; F.gasT >= 1; F.gasT--) puff(airSmoke, F.x + rnd(-1, 1), F.y - 0.5, F.z + rnd(-1, 1), rnd(-2.5, 2.5), rnd(-3, -0.5), rnd(-2.5, 2.5), rnd(2, 3.5), 0.45, 0.85, 0.18, 0.6);
+        if (!F.gas) { F.gas = { x: F.tx, z: F.tz, y: gy, by: F.by, until: now + 10 }; gases.push(F.gas); }
+        if (now - F.hov > 10) done = true;
+      } else { // granátový: pätica granátov po 0,9 s (hádže ten, kto ho poslal, výbuchy sa posielajú ďalej)
+        F.drop -= dt;
+        if (F.drop <= 0 && (F.n = (F.n || 0)) < 5) {
+          F.drop = 0.9; F.n++;
+          if (o && owns(o)) { const a = [F.x, F.y - 0.5, F.z], vel = [rnd(-1.5, 1.5), -1, rnd(-1.5, 1.5)]; launch('grenade', a, vel, F.by, null, true); send({ t: 'p', k: 'grenade', a: a.map(r2), d: vel.map(r2), by: F.by }); }
+        }
+        if (F.n >= 5 && now - F.hov > 5) done = true;
+      }
+    }
+    F.m.position.set(F.x, F.y + Math.sin(now * 6) * 0.04, F.z);
+    for (const r of F.m.rotors) r.rotation.y += dt * 60;
+    if (age > 40) done = true;
+    if (done) { if (F.gas) F.gas.until = Math.min(F.gas.until, now + 0.1); scene.remove(F.m); flyers.splice(i, 1); }
+  }
+  const tick = (now * 2 | 0) !== ((now - dt) * 2 | 0); // jedovatý plyn raní 2× za sekundu
+  for (let i = gases.length - 1; i >= 0; i--) {
+    const G = gases[i];
+    if (now > G.until) { gases.splice(i, 1); continue; }
+    if (Math.random() < dt * 30) puff(airSmoke, G.x + rnd(-4.5, 4.5), G.y + rnd(0.2, 2.5), G.z + rnd(-4.5, 4.5), rnd(-0.3, 0.3), rnd(0.3, 0.9), rnd(-0.3, 0.3), rnd(3, 5), 0.5, 0.85, 0.2, 0.55);
+    if (!tick) continue;
+    const o = ents.get(G.by);
+    for (const e of ents.values()) {
+      if (!e.alive || e.inVeh || !owns(e) || Math.hypot(e.x - G.x, e.z - G.z) > 7 || Math.abs(e.y - G.y) > 5) continue;
+      if (o && e !== o && e.team === o.team && !match.ff) continue; // svojich páli len pri friendly fire, seba vždy
+      applyHit(e, 8, G.by, false, 'bio');
+    }
   }
 }
 function nuke(by, x, z) {
@@ -2706,6 +2830,7 @@ function nuke(by, x, z) {
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - x, v.z - z); if (v.alive && simV(v) && d < 110) applyVehHit(v, d < 70 ? 99999 : 2000 * (1 - (d - 70) / 40), by, 'atom', true); }
 }
 function tickSpec(dt) {
+  tickFlyers(dt);
   for (let i = specQ.length - 1; i >= 0; i--) if (now >= specQ[i].at) specQ.splice(i, 1)[0].f();
   stepPts(nukeCloud, dt, (i, k) => { const q = nukeCloud.c.subarray(i * 4, i * 4 + 4); nukeCloud.col.setXYZW(i, q[0], q[1], q[2], q[3] * Math.min(1, k * 1.5, (1 - k) * 6)); });
   for (let i = drones.length - 1; i >= 0; i--) { // raketa z dronu letí šikmo z oblohy
@@ -2715,6 +2840,11 @@ function tickSpec(dt) {
     if (t < 1) continue;
     scene.remove(D.m); scene.remove(D.ring); D.ring.material.dispose(); drones.splice(i, 1);
     doBoom(D.x, D.y + 0.5, D.z, 9, 320, D.by, 'drone', false); // obaja hráči odpália sami
+  }
+  for (let i = smokes.length - 1; i >= 0; i--) { // dym z dymového granátu: hustý mrak 12 s
+    const S = smokes[i];
+    if (now > S.until) { smokes.splice(i, 1); continue; }
+    if (Math.random() < dt * 14) puff(airSmoke, S.x + rnd(-2.5, 2.5), S.y + rnd(0, 1.5), S.z + rnd(-2.5, 2.5), rnd(-0.4, 0.4), rnd(0.4, 1.2), rnd(-0.4, 0.4), rnd(4, 6), 0.92, 0.92, 0.93, 0.85);
   }
   const tick = (now * 4 | 0) !== ((now - dt) * 4 | 0); // horenie raní 4× za sekundu
   for (let i = fires.length - 1; i >= 0; i--) {
@@ -2735,7 +2865,7 @@ function tickSpec(dt) {
   if (role !== 'guest' && state === 'play' && match.story == null && match.mode !== 'zombie' && now > crateAt) { crateAt = now + rnd(75, 110); dropCrate(MAP.spawns[(Math.random() * MAP.spawns.length) | 0], randSpec()); }
   if (!$('tmap').classList.contains('hidden') && now > tmapAt) drawTmap();
 }
-function clearSpec() { specs = {}; specQ.length = 0; for (const D of drones) { scene.remove(D.m); scene.remove(D.ring); } drones.length = 0; fires.length = 0; crateN = 0; crateAt = now + 40; updateSpecBtn(); closeTmap(); }
+function clearSpec() { specs = {}; specQ.length = 0; smokes.length = 0; for (const F of flyers) scene.remove(F.m); flyers.length = 0; gases.length = 0; for (const D of drones) { scene.remove(D.m); scene.remove(D.ring); } drones.length = 0; fires.length = 0; crateN = 0; crateAt = now + 40; updateSpecBtn(); closeTmap(); }
 
 // ---------- boti (počíta ich hostiteľ) ----------
 function canSee(a, b) {
@@ -3424,6 +3554,7 @@ const ITEMS = {
   lsd: ['LSD papierik', '🌈', 'farby a všetci nepriatelia na radare'], koleso: ['Koleso', '💊', 'rýchlejšia streľba'],
   piko: ['Piko', '❄️', 'beháš a nabíjaš rýchlo, ruky sa trasú'], mdma: ['MDMA', '💗', 'život sa sám dopĺňa'],
   trava: ['Tráva', '🌿', 'pokojná ruka, pomalšie nohy'], energ: ['Energeťák', '⚡', 'šprint a výskok'],
+  vesta: ['Nepriestrelná vesta', '🦺', 'zranenia −40 % do smrti'], nocne: ['Nočné videnie', '🥽', 'zelený obraz v tme, 30 s'], jet: ['Jetpack', '🚀', '10 s lietania: skok = stúpaj'],
 };
 const IKEYS = Object.keys(ITEMS);
 let bag = {}, fx = {}, bagOpen = false, fxStr = '';
@@ -3448,6 +3579,8 @@ function toggleBag(open = !bagOpen) {
 function useItem(k) {
   if (!me?.alive || !(bag[k] > 0)) return;
   if (k === 'medkit') { if (me.hp >= 100) { toast('Si zdravý, lekárničku si nechaj'); return; } me.hp = Math.min(100, me.hp + 70); me.bleed = me.bleedFx = 0; }
+  else if (k === 'vesta') { if (armor) { toast('Vestu už máš'); return; } armor = true; }
+  else if (k === 'nocne') fx[k] = now + 30;
   else fx[k] = now + 10;
   bag[k]--;
   sfx('ready'); pop(ITEMS[k][1] + ' ' + ITEMS[k][0].toUpperCase());
@@ -3463,6 +3596,7 @@ function fxFilter() {
   if (has('trava')) f.push('blur(0.7px) hue-rotate(35deg) saturate(0.85)');
   if (has('morf')) f.push('saturate(0.45) brightness(1.05)');
   if (has('energ')) f.push('brightness(1.1) contrast(1.1)');
+  if (has('nocne')) f.push('brightness(1.55) contrast(1.15) sepia(1) hue-rotate(65deg) saturate(2.6)'); // nočné videnie: zelený obraz
   if (now < stunEnd) { const q = clamp((stunEnd - now) / 2, 0, 1) * stunK; f.push(`blur(${(q * 3).toFixed(1)}px) brightness(${(1 + q * 0.5).toFixed(2)})`); }
   const s = f.join(' ');
   if (s !== fxStr) canvas.style.filter = fxStr = s;
@@ -3493,8 +3627,8 @@ function tickPickups(dt) {
     p.m.visible = now >= p.at;
     p.m.rotation.y += dt * (p.kind === 'supply' ? 0 : 2);
     if (!p.m.visible || !me?.alive || me.inVeh || me.y > 2.5 || Math.hypot(me.x - p.x, me.z - p.z) > 1.7) continue;
-    if (p.kind === 'drop') { cash += 250; me.nades = 2; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('📦 +250 💰 · GRANÁTY A RAKETY'); }
-    else if (p.kind === 'supply') { bag.medkit = Math.max(bag.medkit || 0, 2); bag.morf = Math.max(bag.morf || 0, 1); me.nades = 2; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('ZÁSOBY DOPLNENÉ'); }
+    if (p.kind === 'drop') { cash += 250; me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('📦 +250 💰 · GRANÁTY A RAKETY'); }
+    else if (p.kind === 'supply') { bag.medkit = Math.max(bag.medkit || 0, 2); bag.morf = Math.max(bag.morf || 0, 1); me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('ZÁSOBY DOPLNENÉ'); }
     else if (p.kind === 'spec') { specs[p.k] = (specs[p.k] || 0) + 1; updateSpecBtn(); pop(`${SPEC[p.k][1]} ${SPEC[p.k][0].toUpperCase()} · ťukni na 🎯`); send({ t: 'crx', id: p.id }); }
     else { const got = []; for (let n = 0; n < 2; n++) { const k = IKEYS[(Math.random() * IKEYS.length) | 0]; bag[k] = (bag[k] || 0) + 1; got.push(ITEMS[k][1]); } pop('BATOH ' + got.join(' ')); }
     sfx('ready', 0.7);
@@ -3747,7 +3881,12 @@ function updateMe(dt) {
     * (onLand(MAP.id, me.x, me.z) ? 1 : 0.45), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw); // v mori sa pláva pomaly
   const vx = (-sy * f + cy * s) * speed, vz = (-cy * f - sy * s) * speed;
   if (input.jump) { if (me.onGround) me.vy = has('energ') ? 10 : 7.6; input.jump = false; }
-  me.vy = Math.max(me.vy - 22 * dt, me.chute ? -5 : -40); // padák: klesá pomaly, dá sa ním riadiť
+  if (has('jet')) { // jetpack: skok drží = stúpaš (max 8 m/s), inak sa vznášaš a pomaly klesáš; dym a plameň z chrbta
+    me.vy = input.up ? Math.min(8, me.vy + 40 * dt) : Math.max(me.vy - 5 * dt, -3);
+    if (Math.random() < dt * 40) { puff(airFire, me.x, me.y + 0.6, me.z, rnd(-0.5, 0.5), -4, rnd(-0.5, 0.5), 0.35, 1, 0.7, 0.3); puff(airSmoke, me.x, me.y + 0.5, me.z, rnd(-0.4, 0.4), -1.5, rnd(-0.4, 0.4), 0.9, 0.8, 0.8, 0.8, 0.5); }
+    if (!me.jetOn) { me.jetOn = true; pop('🚀 JETPACK · 10 s'); }
+  } else me.jetOn = false;
+  me.vy = has('jet') ? me.vy : Math.max(me.vy - 22 * dt, me.chute ? -5 : -40); // padák: klesá pomaly, dá sa ním riadiť
   const fall = me.onGround ? 0 : -me.vy;
   moveBody(me, (vx + me.kx) * dt, me.vy * dt, (vz + me.kz) * dt, DYN); damp(me, dt);
   if (me.onGround && fall > 5) landDip = Math.min(0.3, fall * 0.015); // dopad: kolená sa podlomia
@@ -3809,7 +3948,7 @@ async function startMatch() {
   Object.assign(Z, { wave: 0, toSpawn: 0, next: 0, breakUntil: now + 12, on: false, fieldAt: 0, won: false, evac: 0, evacEnd: 0, dirs: [] });
   if (zm) for (let i = 0; i < ZN; i++) addEnt({ id: 'z' + i, name: 'Zombík', team: 'Z', color: ZK[0][5], isZombie: true, respawnAt: Infinity });
   const tdm = match.mode === 'tdm', gT = tdm ? (cfg.vs ? 'B' : 'A') : co ? 'A' : 'g'; // tímy: švagor s tebou alebo proti tebe
-  me = addEnt({ id: 'h', name: myName(), team: co || tdm ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon, lk: cfg.launcher });
+  me = addEnt({ id: 'h', name: myName(), team: co || tdm ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon, lk: cfg.launcher, gk: cfg.nade });
   if (role === 'host' && guestName !== null) addEnt({ id: 'g', name: guestName, team: gT, color: gT === 'A' && tdm ? 0x2fb4f6 : 0xe8482f });
   for (let i = 0; i < (st ? 0 : cfg.bots); i++) {
     const n = (t) => [...ents.values()].filter((e) => e.team === t).length, bt = tdm ? (n('A') <= n('B') ? 'A' : 'B') : zm ? 'A' : co ? 'B' : 'b' + i; // tímy: bot do menšieho tímu
@@ -3846,7 +3985,7 @@ async function onStart(m) {
   me = ents.get('g');
   if (!me) return;
   for (const [id, d, alive, rd] of m.veh || []) { const v = vehicles.get(id); if (!v) continue; v.alive = !!alive; if (d) onDriver(v, d); for (const r of Array.isArray(rd) ? rd : []) if (typeof r === 'string') onRide(v, r, true); }
-  me.weapon = myGun(); me.lk = cfg.launcher;
+  me.weapon = myGun(); me.lk = cfg.launcher; me.gk = cfg.nade;
   spawn(me);
   timeLeft = m.tl;
   if (match.story != null) storyBegin();
@@ -3879,7 +4018,7 @@ function enterPlay() {
   document.body.classList.toggle('horror', horrorOn()); // zrno, tmavé okraje a iné písmo
   if (horrorOn()) { ambStart(); horror.evtAt = now + 8; if (match.story != null) showIntro(curM().name.toUpperCase(), curM().intro); else showIntro(); } else ambStop();
 }
-const INTRO = { day: 'Šero. Od Orkucian sa niečo blíži.', night: 'Noc. Svetlá na sídlisku zhasínajú.', rain: 'Búrka. Nebudeš ich počuť prichádzať.' };
+const INTRO = { day: 'Šero. Z polí sa niečo blíži.', night: 'Noc. Svetlá na sídlisku zhasínajú.', rain: 'Búrka. Nebudeš ich počuť prichádzať.' };
 function showIntro(title = 'SÍDLISKO', sub = INTRO[weather] || INTRO.day) { // úvodný titulok ako vo filme: čierna, nápis, pomaly sa objaví sídlisko
   const el = $('intro');
   el.querySelector('h1').textContent = title; $('introS').textContent = sub;
@@ -4563,6 +4702,7 @@ function frame(t) {
   tickStory(); tickSay(); tickPaths(); music?.mood(musicMood());
   poseVM(dt);
   tickParts(dt);
+  tickClouds(dt);
   tickDebris(dt);
   tickTracers(dt);
   tickStains();
@@ -4600,7 +4740,8 @@ $('bSet').onclick = () => show('settings');
 $('bSetBack').onclick = () => show('menu');
 renderMenu();
 document.addEventListener('click', (e) => { const b = e.target.closest?.('.wbtn'); if (b) pickWeapon(b.dataset.w);
-  const lb = e.target.closest?.('.lbtn'); if (lb && LNCH[lb.dataset.l]) { cfg.launcher = lb.dataset.l; saveCfg(); if (me) { me.lk = cfg.launcher; } for (const x of document.querySelectorAll('.lbtn')) x.classList.toggle('sel', x.dataset.l === cfg.launcher); toast('🚀 ' + LNCH[cfg.launcher].n + ' · ' + LNCH[cfg.launcher].info); } const i = e.target.closest?.('.ibtn'); if (i) { if (i.dataset.p) takePerk(i.dataset.p); else if (i.dataset.s) buy(i.dataset.s); else useItem(i.dataset.i); } if (e.target.id === 'bagX') toggleBag(false); });
+  const nb = e.target.closest?.('.nbtn'); if (nb && NADE[nb.dataset.n]) { cfg.nade = nb.dataset.n; saveCfg(); if (me) me.gk = cfg.nade; for (const x of document.querySelectorAll('.nbtn')) x.classList.toggle('sel', x.dataset.n === cfg.nade); toast('💣 ' + NADE[cfg.nade].n + ' · ' + NADE[cfg.nade].info); }
+  const lb = e.target.closest?.('.lbtn[data-l]'); if (lb && LNCH[lb.dataset.l]) { cfg.launcher = lb.dataset.l; saveCfg(); if (me) { me.lk = cfg.launcher; } for (const x of document.querySelectorAll('.lbtn[data-l]')) x.classList.toggle('sel', x.dataset.l === cfg.launcher); toast('🚀 ' + LNCH[cfg.launcher].n + ' · ' + LNCH[cfg.launcher].info); } const i = e.target.closest?.('.ibtn'); if (i) { if (i.dataset.p) takePerk(i.dataset.p); else if (i.dataset.s) buy(i.dataset.s); else useItem(i.dataset.i); } if (e.target.id === 'bagX') toggleBag(false); });
 document.addEventListener('change', (e) => {
   const el = e.target, k = el.dataset?.cfg;
   if (!k) return;

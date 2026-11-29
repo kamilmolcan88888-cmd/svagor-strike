@@ -52,7 +52,7 @@ export const MAPS = {
   karibik: { name: 'Karibik – Ostrovy', short: 'Karibik', info: 'najväčšia · 2 letiská, stíhačky, lietadlá, bombardéry, vrtuľníky', half: 420, sky: 0x8ecae6, fog: [160, 720] },
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
   sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
-  komenskeho: { name: 'Sídlisko – Zombie', short: 'Sídlisko', info: 'spolu proti horde od Orkucian', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+  komenskeho: { name: 'Sídlisko – Zombie', short: 'Sídlisko', info: 'spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
 };
 
 function sklad() {
