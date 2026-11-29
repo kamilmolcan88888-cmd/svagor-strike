@@ -21,7 +21,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // v = úsťová rýchlosť (m/s), fall = [odkiaľ, pokiaľ, najmenší násobok] poškodenia podľa vzdialenosti, pen = prieraznosť 0–1
 const W = {
   ak47: { n: 'AK-47', s: 'AK-47', dmg: 31, head: 2.2, leg: 0.75, rate: 0.1, mag: 30, rel: 2.4, hip: 0.022, ads: 0.004, move: 0.014, pel: 1, rec: 0.014, zoom: 1.35, spd: 0.97, v: 715, fall: [35, 120, 0.7], pen: 0.7, snd: 'ak' },
-  m16: { n: 'M16', s: 'M16', dmg: 27, head: 2.2, leg: 0.75, rate: 0.078, mag: 30, rel: 2.2, hip: 0.018, ads: 0.0025, move: 0.012, pel: 1, rec: 0.01, zoom: 1.4, spd: 1, v: 950, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
+  m16: { n: 'M16', s: 'M16', dmg: 28, head: 2.2, leg: 0.75, rate: 0.078, mag: 30, rel: 2.2, hip: 0.018, ads: 0.0025, move: 0.012, pel: 1, rec: 0.01, zoom: 1.4, spd: 1, v: 950, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
   mp5: { n: 'MP5', s: 'MP5', dmg: 20, head: 1.8, leg: 0.8, rate: 0.067, mag: 30, rel: 1.8, hip: 0.02, ads: 0.007, move: 0.005, pel: 1, rec: 0.007, zoom: 1.2, spd: 1.08, v: 400, fall: [15, 50, 0.6], pen: 0.3, snd: 'smg' },
   p90: { n: 'P90', s: 'P90', dmg: 18, head: 1.7, leg: 0.8, rate: 0.06, mag: 50, rel: 2.6, hip: 0.022, ads: 0.008, move: 0.005, pel: 1, rec: 0.006, zoom: 1.2, spd: 1.1, v: 715, fall: [18, 60, 0.6], pen: 0.5, snd: 'smg' },
   scorpion: { n: 'Scorpion EVO', s: 'EVO', dmg: 19, head: 1.7, leg: 0.8, rate: 0.055, mag: 30, rel: 1.7, hip: 0.026, ads: 0.009, move: 0.005, pel: 1, rec: 0.008, zoom: 1.15, spd: 1.12, v: 370, fall: [12, 40, 0.55], pen: 0.25, snd: 'smg' },
@@ -30,8 +30,8 @@ const W = {
   // ťažké guľomety (podľa skutočných: kadencia, zásobník, rýchlosť); pomalé nabíjanie a chôdza, veľký zásobník
   m249: { n: 'M249 SAW', s: 'M249', dmg: 26, head: 2, leg: 0.75, rate: 0.07, mag: 100, rel: 5.6, hip: 0.03, ads: 0.009, move: 0.018, pel: 1, rec: 0.011, zoom: 1.5, spd: 0.88, v: 915, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
   pkm: { n: 'PKM', s: 'PKM', dmg: 34, head: 2.1, leg: 0.75, rate: 0.092, mag: 100, rel: 6.2, hip: 0.032, ads: 0.01, move: 0.02, pel: 1, rec: 0.017, zoom: 1.5, spd: 0.86, v: 825, fall: [50, 170, 0.75], pen: 0.8, snd: 'ak' },
-  m60: { n: 'M60', s: 'M60', dmg: 35, head: 2.1, leg: 0.75, rate: 0.109, mag: 100, rel: 6.5, hip: 0.034, ads: 0.011, move: 0.022, pel: 1, rec: 0.019, zoom: 1.5, spd: 0.85, v: 853, fall: [50, 170, 0.75], pen: 0.8, snd: 'ak' },
-  mg42: { n: 'MG 42', s: 'MG42', dmg: 30, head: 2, leg: 0.75, rate: 0.05, mag: 50, rel: 5.2, hip: 0.04, ads: 0.013, move: 0.024, pel: 1, rec: 0.014, zoom: 1.4, spd: 0.87, v: 755, fall: [35, 120, 0.7], pen: 0.65, snd: 'ak' },
+  m60: { n: 'M60', s: 'M60', dmg: 36, head: 2.1, leg: 0.75, rate: 0.109, mag: 100, rel: 6.5, hip: 0.034, ads: 0.011, move: 0.022, pel: 1, rec: 0.019, zoom: 1.5, spd: 0.85, v: 853, fall: [50, 170, 0.75], pen: 0.8, snd: 'ak' },
+  mg42: { n: 'MG 42', s: 'MG42', dmg: 29, head: 2, leg: 0.75, rate: 0.05, mag: 50, rel: 5.2, hip: 0.04, ads: 0.013, move: 0.024, pel: 1, rec: 0.014, zoom: 1.4, spd: 0.87, v: 755, fall: [35, 120, 0.7], pen: 0.65, snd: 'ak' },
   // ostreľovačky: jedna rana do hrude zabije (M82 prestrelí aj stenu), pomalé zatváranie závěru
   m24: { n: 'M24 SWS', s: 'M24', dmg: 110, head: 2.5, chest: 1.3, leg: 0.8, rate: 1.3, mag: 5, rel: 3.2, hip: 0.08, ads: 0, move: 0.04, pel: 1, rec: 0.07, zoom: 5, spd: 0.92, v: 790, fall: [150, 400, 0.9], pen: 0.9, snd: 'sniper' },
   awm: { n: 'AWM .338', s: 'AWM', dmg: 135, head: 2.5, chest: 1.3, leg: 0.8, rate: 1.5, mag: 5, rel: 3.4, hip: 0.09, ads: 0, move: 0.045, pel: 1, rec: 0.08, zoom: 6, spd: 0.9, v: 915, fall: [200, 500, 0.92], pen: 0.95, snd: 'sniper' },
@@ -111,7 +111,7 @@ const ZK = [ // druhy zombíkov: meno, životy, rýchlosť, úder, mierka, farba
 const ZCASH = [10, 15, 50, 20, 1000, 25, 40, 15]; // odmena za druh zombíka
 const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   nade: ['Granáty a rakety', '💣', 60, 'doplní 2 + 2'], medkit: ['Lekárnička', '🩹', 80, 'do batohu'], morf: ['Morffilum', '💉', 60, 'do batohu'],
-  barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'],
+  barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'], mina: ['Mína', '💥', 90, 'položí sa pod nohy, vybuchne pri zombíkovi (max 6)'],
   jet: ['Jetpack', '🚀', 250, '10 s lietania'], nocne: ['Nočné videnie', '🥽', 100, '30 s'],
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
 };
@@ -152,7 +152,7 @@ function addXp(n) {
 function renderRank() { // riadok s hodnosťou v menu + tlačidlá zbraní so zámkami
   const r = rankOf(xp);
   $('rank').textContent = `⭐ ${RANKS[r]} · ${xp} XP` + (r < RANKS.length - 1 ? ` · ${RANKS[r + 1]} o ${rankAt(r + 1) - xp} XP` : '');
-  for (const box of document.querySelectorAll('.wsel')) box.innerHTML = WKEYS.map((k) => `<button class="wbtn${k === cfg.weapon ? ' sel' : ''}${locked(k) ? ' lock' : ''}" data-w="${k}" title="${esc(W[k].n)}${locked(k) ? ' 🔒 ' + RANKS[UNLOCK[k]] : ''}"><img class="wic" alt="" src="${weaponIcon(k)}"><small>${esc(W[k].n)}</small></button>`).join('')
+  for (const box of document.querySelectorAll('.wsel')) box.innerHTML = WKEYS.map((k) => `<button class="wbtn${k === cfg.weapon ? ' sel' : ''}${locked(k) ? ' lock' : ''}" data-w="${k}" title="${esc(W[k].n)}${locked(k) ? ' 🔒 ' + RANKS[UNLOCK[k]] : ''}"><img class="wic" alt="" src="${weaponIcon(k)}"><small>${esc(TOUCH ? W[k].s : W[k].n)}</small></button>`).join('')
     + '<div class="lsel">' + LKEYS.map((k) => `<button class="lbtn${k === cfg.launcher ? ' sel' : ''}" data-l="${k}" title="${esc(LNCH[k].info)}"><img class="wic" alt="" src="${weaponIcon('L_' + k)}"><small>${esc(LNCH[k].n)}</small></button>`).join('') + '</div>'
     + '<div class="lsel">' + NKEYS.map((k) => `<button class="lbtn nbtn${k === cfg.nade ? ' sel' : ''}" data-n="${k}" title="${esc(NADE[k].info)}"><img class="wic" alt="" src="${weaponIcon('grenade')}"><small>${esc(NADE[k].n)}</small></button>`).join('') + '</div>';
 }
@@ -653,6 +653,25 @@ function removeBarr(id) {
 }
 function clearBarrs() { for (const b of barrs) { scene.remove(b.m); b.m.geometry.dispose(); } barrs.length = 0; syncBarrs(); }
 function hitBarr(b, d) { b.hp -= d; burst([b.m.position.x, b.m.position.y + 0.4, b.m.position.z], 0xb09a70, 4, 2, 0.08, 0.5); if (b.hp <= 0) { removeBarr(b.id); send({ t: 'barx', id: b.id }); } }
+// mína: položí sa pod nohy, vybuchne, keď sa k nej priblíži živý zombík (výbuch rozošle doBoom všetkým)
+const mines = [], mineGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.1, 10), mineMat = new THREE.MeshLambertMaterial({ color: 0x3a3a34, emissive: 0x330000 });
+function placeMine() {
+  if (mines.length >= 6) { toast('Najviac 6 mín naraz'); return false; }
+  if (!me.onGround || me.inVeh) { toast('Postav sa na zem'); return false; }
+  const m = new THREE.Mesh(mineGeo, mineMat); m.position.set(me.x, me.y + 0.06, me.z); scene.add(m);
+  mines.push({ x: me.x, y: me.y, z: me.z, m, at: now + 1.5 }); // 1,5 s sa zbrojí, aby nevybuchla pod tebou
+  return true;
+}
+function clearMines() { for (const q of mines) scene.remove(q.m); mines.length = 0; }
+function tickMines() {
+  for (let i = mines.length - 1; i >= 0; i--) {
+    const q = mines[i]; q.m.material = now < q.at || Math.floor(now * 2) % 2 ? mineMat : mineRedMat;
+    if (now < q.at) continue;
+    const hit = [...ents.values()].some((e) => e.isZombie && e.alive && Math.hypot(e.x - q.x, e.z - q.z) < 2.2 && Math.abs(e.y - q.y) < 2);
+    if (hit) { mines.splice(i, 1); scene.remove(q.m); doBoom(q.x, q.y + 0.3, q.z, 5.5, 170, me?.id, 'boom', true); }
+  }
+}
+const mineRedMat = new THREE.MeshLambertMaterial({ color: 0x8a2a20, emissive: 0xaa1100 });
 function fixBarr(id) { const b = barrs.find((q) => q.id === id); if (b) b.hp = Math.min(500, b.hp + 250); }
 function repairNear() { // F pri barikáde: oprava za 25 💰 (+250 životov)
   const b = barrs.map((q) => [q, Math.hypot(q.m.position.x - me.x, q.m.position.z - me.z)]).filter((x) => x[1] < 3).sort((a, c) => a[1] - c[1])[0]?.[0];
@@ -2225,11 +2244,11 @@ const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40 }
 // ďalšie zbrane (podľa skutočných): model je z podobnej zbrane v inej farbe (pal = náhrada farieb)
 Object.assign(W, {
   scar: { n: 'FN SCAR-H', s: 'SCAR', dmg: 38, head: 2.1, leg: 0.75, rate: 0.1, mag: 20, rel: 2.5, hip: 0.022, ads: 0.003, move: 0.014, pel: 1, rec: 0.018, zoom: 1.5, spd: 0.96, v: 715, fall: [45, 150, 0.75], pen: 0.75, snd: 'ar' },
-  g36: { n: 'HK G36C', s: 'G36', dmg: 24, head: 2.1, leg: 0.75, rate: 0.075, mag: 30, rel: 2.1, hip: 0.018, ads: 0.003, move: 0.011, pel: 1, rec: 0.009, zoom: 1.5, spd: 1.01, v: 920, fall: [35, 130, 0.72], pen: 0.55, snd: 'ar' },
+  g36: { n: 'HK G36C', s: 'G36', dmg: 23, head: 2.1, leg: 0.75, rate: 0.075, mag: 30, rel: 2.1, hip: 0.018, ads: 0.003, move: 0.011, pel: 1, rec: 0.009, zoom: 1.5, spd: 1.01, v: 920, fall: [35, 130, 0.72], pen: 0.55, snd: 'ar' },
   aug: { n: 'Steyr AUG', s: 'AUG', dmg: 26, head: 2.1, leg: 0.75, rate: 0.083, mag: 30, rel: 2.3, hip: 0.018, ads: 0.0028, move: 0.011, pel: 1, rec: 0.009, zoom: 1.8, spd: 1, v: 970, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
-  ump45: { n: 'HK UMP-45', s: 'UMP', dmg: 24, head: 1.8, leg: 0.8, rate: 0.092, mag: 25, rel: 2, hip: 0.021, ads: 0.007, move: 0.006, pel: 1, rec: 0.008, zoom: 1.2, spd: 1.07, v: 280, fall: [14, 45, 0.55], pen: 0.35, snd: 'smg' },
-  vector: { n: 'KRISS Vector', s: 'VEC', dmg: 20, head: 1.7, leg: 0.8, rate: 0.052, mag: 25, rel: 1.8, hip: 0.024, ads: 0.008, move: 0.005, pel: 1, rec: 0.006, zoom: 1.2, spd: 1.1, v: 290, fall: [12, 40, 0.55], pen: 0.3, snd: 'smg' },
-  spas12: { n: 'Franchi SPAS-12', s: 'SPAS', dmg: 17, head: 1.3, leg: 0.8, rate: 0.5, mag: 8, rel: 3.2, hip: 0.07, ads: 0.05, move: 0, pel: 8, rec: 0.06, zoom: 1.15, spd: 1.02, v: 400, fall: [8, 25, 0.3], pen: 0.1, snd: 'shotgun' },
+  ump45: { n: 'HK UMP-45', s: 'UMP', dmg: 25, head: 1.8, leg: 0.8, rate: 0.092, mag: 25, rel: 2, hip: 0.021, ads: 0.007, move: 0.006, pel: 1, rec: 0.008, zoom: 1.2, spd: 1.07, v: 280, fall: [14, 45, 0.55], pen: 0.35, snd: 'smg' },
+  vector: { n: 'KRISS Vector', s: 'VEC', dmg: 17, head: 1.7, leg: 0.8, rate: 0.052, mag: 25, rel: 1.8, hip: 0.024, ads: 0.008, move: 0.005, pel: 1, rec: 0.006, zoom: 1.2, spd: 1.1, v: 290, fall: [12, 40, 0.55], pen: 0.3, snd: 'smg' },
+  spas12: { n: 'Franchi SPAS-12', s: 'SPAS', dmg: 14, head: 1.3, leg: 0.8, rate: 0.5, mag: 8, rel: 3.2, hip: 0.07, ads: 0.05, move: 0, pel: 8, rec: 0.06, zoom: 1.15, spd: 1.02, v: 400, fall: [8, 25, 0.3], pen: 0.1, snd: 'shotgun' },
   m14: { n: 'M14 EBR', s: 'M14', dmg: 62, head: 2.4, chest: 1.3, leg: 0.8, rate: 0.22, mag: 20, rel: 2.8, hip: 0.05, ads: 0.002, move: 0.03, pel: 1, rec: 0.035, zoom: 3, spd: 0.94, v: 850, fall: [80, 250, 0.85], pen: 0.85, snd: 'sniper' },
 });
 GUNS.scar = { ...GUNS.ak47, pal: { w: 0x5b4a30, m: 0x8a7a55, b: 0x6a5c3e } };
@@ -2417,7 +2436,7 @@ function tickBullets(dt) {
       if (h.t >= left) break;
       const far = b.dist + (len - left) + h.t, F = w.fall, fm = far <= F[0] ? 1 : far >= F[1] ? F[2] : lerp(1, F[2], (far - F[0]) / (F[1] - F[0])), dmg = w.dmg * fm * b.k * (b.by === me?.id ? dmgMul : 1);
       if (h.ent) {
-        const dm = dmg * zoneMul(w, h.zone);
+        const dm = dmg * zoneMul(w, h.zone) * (h.ent?.zk === 4 ? (h.zone === 'head' ? 1.7 : 0.8) : 1); // titan: slabé miesto je hlava
         bloodHit(h.ent, h.point, h.head);
         const bh = rayHit(h.point, d, RAY, 2.5); // krv vystrekne na stenu za zasiahnutým
         if (bh.b && bh.t < 2.5) { const q = [h.point[0] + d[0] * bh.t, h.point[1] + d[1] * bh.t, h.point[2] + d[2] * bh.t]; decal('splat', q, boxNormal(bh.b, q), rnd(0.45, 0.9) * (h.head ? 1.4 : 1)); }
@@ -2622,8 +2641,9 @@ function buy(k) {
   if (k === 'armor' && armor) return toast('Pancier už máš');
   if (k === 'dmg' && dmgMul > 1.7) return toast('Silnejšie to už nejde');
   if (k === 'barr' && !placeBarr()) return;
+  if (k === 'mina' && !placeMine()) return;
   cash -= S[2];
-  if (k === 'nade') { me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; } else if (k === 'barr') toggleBag(false); else if (k === 'armor') armor = true; else if (k === 'dmg') dmgMul += 0.25; else bag[k] = (bag[k] || 0) + 1;
+  if (k === 'nade') { me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; } else if (k === 'barr' || k === 'mina') toggleBag(false); else if (k === 'armor') armor = true; else if (k === 'dmg') dmgMul += 0.25; else bag[k] = (bag[k] || 0) + 1;
   sfx('ready'); pop(S[1] + ' ' + S[0].toUpperCase());
   renderBag();
 }
@@ -3913,7 +3933,7 @@ function enterPlay() {
   $('feed').innerHTML = '';
   setControls();
   updateStreakButtons();
-  newBag(); makePickups(); toggleBag(false); clearSpec();
+  newBag(); makePickups(); toggleBag(false); clearSpec(); clearMines();
   cash = 0; armor = false; dmgMul = 1; paidWave = 0; xpGain = 0; Object.assign(WM, { w: 0, type: '', done: false }); for (const k in itemCd) delete itemCd[k];
   Object.assign(perk, { rel: 1, spd: 1, regen: 0, arm: 1 }); closePerks(); hintHouse = false;
   if (!localStorage.getItem('svagor_tut')) { localStorage.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); tutAt = performance.now(); paused = role === 'solo'; } // návod pri prvej hre
@@ -4537,7 +4557,7 @@ function update(dt) {
   dyn.push(...cover);
   DYN = dyn.length ? withExtra(BOXES, dyn) : BOXES; // vozidlá sú prekážky pre vojakov
   RAY = cover.length ? withExtra(BOXES, cover) : BOXES;
-  refreshGroups(); tickPings(); tickEvac(dt); tickSpec(dt); tickPickups(dt);
+  refreshGroups(); tickPings(); tickEvac(dt); tickSpec(dt); tickPickups(dt); tickMines();
   // postavy sa navzájom odtláčajú, neprejdú cez seba
   const live = [...ents.values()].filter((e) => e.alive && !e.inVeh);
   for (const e of live) if (owns(e)) for (const o of live) {
@@ -4775,7 +4795,7 @@ $('bEndMenu').onclick = leave;
 window.gameReady = true;
 // na ladenie z konzoly prehliadača
 window.__game = {
-  scene, camera, renderer, buy, barrs, applyWeather, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
+  scene, camera, renderer, buy, barrs, mines, applyWeather, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
   bench(n = 60) { // priemerné ms na snímku podľa časti + počet vykreslení
     const t = {}, tm = (k, f) => { const a = performance.now(); f(); t[k] = (t[k] || 0) + performance.now() - a; };
     for (let i = 0; i < n; i++) {
