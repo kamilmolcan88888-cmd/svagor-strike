@@ -105,13 +105,23 @@ tr.me td { color: var(--acc); font-weight: 800; } .n { text-align: right; font-v
 /* tlačidlá: menšie, farebne rozlíšené, bez zbytočných okrajov (paľ červená, mier modrá, skok zelená, čup žltá, nabi šedá) */
 .tb { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); border: 1.5px solid rgba(255,255,255,.3); font-weight: 800; font-size: 10.5px; letter-spacing: .03em; color: #fff; text-shadow: 0 1px 2px #000; opacity: .82; }
 .tb.dn { background: rgba(255,255,255,.3); opacity: 1; }
-#bFire { right: calc(22px + env(safe-area-inset-right)); bottom: 26px; width: 72px; height: 72px; background: rgba(255,60,45,.3); border-color: rgba(255,120,100,.8); font-size: 12px; }
-#bFireL { left: calc(16px + env(safe-area-inset-left)); top: 44%; width: 50px; height: 50px; background: rgba(255,60,45,.22); border-color: rgba(255,120,100,.6); }
-#bAds { right: calc(104px + env(safe-area-inset-right)); bottom: 84px; width: 48px; height: 48px; background: rgba(60,150,255,.25); border-color: rgba(120,180,255,.7); }
+#bFire { right: calc(20px + env(safe-area-inset-right)); bottom: 22px; width: 88px; height: 88px; background: rgba(255,60,45,.3); border-color: rgba(255,120,100,.8); font-size: 13px; }
+#bFireL { display: none !important; } /* paľ na ľavej strane už nie je */
+/* dva stĺpce naľavo od PAĽ: vľavo mier nad nabi, ďalej skok nad čup (skok a čup spolu, mier a nabi spolu) */
+#bAds { right: calc(120px + env(safe-area-inset-right)); bottom: 78px; width: 46px; height: 46px; background: rgba(60,150,255,.25); border-color: rgba(120,180,255,.7); }
 #bAds.on, #bCrouch.on { background: rgba(255,176,32,.45); border-color: var(--acc); }
-#bJump { right: calc(30px + env(safe-area-inset-right)); bottom: 108px; width: 48px; height: 48px; background: rgba(80,210,110,.22); border-color: rgba(120,230,150,.65); }
-#bCrouch { right: calc(96px + env(safe-area-inset-right)); bottom: 138px; width: 42px; height: 42px; font-size: 10px; background: rgba(255,200,60,.2); border-color: rgba(255,214,100,.6); }
-#bRel { right: calc(108px + env(safe-area-inset-right)); bottom: 26px; width: 44px; height: 44px; font-size: 10px; }
+#bRel { right: calc(120px + env(safe-area-inset-right)); bottom: 26px; width: 44px; height: 44px; font-size: 10px; }
+#bJump { right: calc(174px + env(safe-area-inset-right)); bottom: 78px; width: 46px; height: 46px; background: rgba(80,210,110,.22); border-color: rgba(120,230,150,.65); }
+#bCrouch { right: calc(174px + env(safe-area-inset-right)); bottom: 26px; width: 44px; height: 44px; font-size: 10px; background: rgba(255,200,60,.2); border-color: rgba(255,214,100,.6); }
+.wic { display: block; height: 20px; width: auto; max-width: 100%; margin: 0 auto 2px; }
+.wbtn small { font-size: 9px !important; }
+.lbtn { display: grid; place-items: center; padding: 3px 6px; } .lbtn small { font-size: 9px; opacity: .8; }
+.slot { text-align: center; padding: 2px 5px; } .slot i { display: block; font-style: normal; font-size: 8px; opacity: .65; line-height: 1; } .slot img { height: 12px; width: auto; display: block; margin: 0 auto; }
+body.padon #touch, body.padon #slots, body.padon #bUse.sbtn.touchonly { display: none !important; } /* s ovládačom zmiznú dotykové kruhy aj lišta zbraní */
+#wheel { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(10,25,45,.72); }
+#wheel div { text-align: center; padding: 6px 8px; border-radius: 10px; border: 2px solid transparent; color: #fff; font-size: 10px; min-width: 62px; }
+#wheel div.sel { border-color: var(--acc); background: rgba(255,176,32,.28); transform: scale(1.12); }
+#wheel img { height: 22px; width: auto; display: block; margin: 0 auto 3px; }
 #bPause { right: calc(10px + env(safe-area-inset-right)); top: 8px; width: 34px; height: 34px; border-radius: 9px; font-size: 12px; }
 #stick { position: absolute; left: calc(115px + env(safe-area-inset-left)); top: calc(100% - 105px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: rgba(255,255,255,.06); opacity: .4; pointer-events: none; }
 #stick.on { opacity: 1; }
@@ -190,6 +200,34 @@ body.touch #pop div { font-size: 18px; }
 #mateM i { font-style: normal; font-size: 17px; margin-top: -1px; }
 #mateM.edge i { transform: scale(1.3); }
 #mateM.down { color: #ffd23a; } #mateM.down b { border-color: #ffd23a; }
+/* ---- svetlý štýl: svetlé menu a panely, svetlý svet ---- */
+:root { --panel: rgba(255, 255, 255, .95); --bad: #d6342a; }
+html, body { background: #cfe6f5; color: #1d2a38; }
+.screen { background: linear-gradient(180deg, rgba(140, 200, 240, .86), rgba(228, 242, 252, .93)); }
+h1 { text-shadow: 0 2px 0 rgba(255,255,255,.85), 0 0 26px rgba(255,160,40,.45); }
+h1 span { color: #e58a00; }
+.panel.narrow { border-color: rgba(30,60,90,.14); box-shadow: 0 8px 30px rgba(30,70,110,.25); }
+.big { background: #e2ecf5; color: #1d2a38; box-shadow: inset 0 -3px 0 rgba(30,60,90,.18); }
+.big.hot { color: #3a1c00; }
+.big.quiet { background: rgba(30,60,90,.07); }
+input, select { background: #fff; color: #1d2a38; border-color: rgba(30,60,90,.25); }
+.wbtn, .lbtn { background: rgba(30,60,90,.08); color: #1d2a38; }
+.wbtn.sel, .lbtn.sel { background: rgba(255,176,32,.3); }
+details, .opts { background: rgba(255,255,255,.62); }
+.gear { background: #fff; border-color: rgba(30,60,90,.2); color: #1d2a38; }
+.mode { background: rgba(255,255,255,.88); border-color: rgba(30,60,90,.12); color: #1d2a38; }
+.mode.sel { background: rgba(255,176,32,.28); } .mode.sel b { color: #a35400; }
+.chip { background: rgba(255,255,255,.85); border-color: rgba(30,60,90,.2); color: #1d2a38; }
+.chip.sel { color: #a35400; background: rgba(255,176,32,.28); }
+.fields label { color: rgba(29,42,56,.8); } .fields .tick { color: #1d2a38; }
+.code { color: #d97800; } tr.me td { color: #a35400; }
+#hud, #touch, #death, #death p, #slots, #mateM span { color: #fff; }
+#sc { background: rgba(10,25,45,.55); } #top { color: #fff; }
+#tmapI button { color: #1d2a38; background: rgba(30,60,90,.1); }
+#tmapI button.sel { background: rgba(255,176,32,.3); }
+#intro { background: #eaf3fa; color: #2a3a4a; }
+body.horror #pop div { color: #1d2a38; text-shadow: 0 0 10px #fff, 0 1px 0 #fff; }
+body.horror #pop div.red { color: #c4160f; text-shadow: 0 0 10px #fff, 0 1px 0 #fff; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
 #perks { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 7; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.7); padding: 8px 10px; border-radius: 10px; font-weight: 900; font-size: 12px; white-space: nowrap; }
 #perks .ibtn { min-width: 96px; color: #fff; }
@@ -219,7 +257,7 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
 #death { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: radial-gradient(ellipse, rgba(60,0,0,.2), rgba(30,0,0,.65)); }
 #death h2 { font-size: 36px; color: var(--bad); font-style: italic; text-shadow: 0 3px 0 #000; }
 #death p { margin: 0; text-shadow: 0 1px 2px #000; }
-#death .wsel { width: min(460px, 92vw); }
+#death .wsel { width: min(520px, 94vw); grid-template-columns: repeat(6, 1fr); max-height: 38vh; overflow-y: auto; }
 #rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: #0b0f14; font-weight: 800; font-size: 20px; text-align: center; padding: 30px; }
 #rotate b { font-size: 60px; }
 @media (orientation: portrait) { body.touch.playing #rotate { display: flex; } }
@@ -233,15 +271,16 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
 #sub b { margin-right: 6px; }
 body.touch #sub { font-size: 13px; bottom: 118px; }
 /* horor na sídlisku: úvodný titulok, filmové zrno, tmavé okraje, písmo nápisov */
-#intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #000; color: #d2cbbf; font-family: Georgia, 'Times New Roman', serif; text-align: center; }
+#intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #eaf3fa; color: #2a3a4a; font-family: Georgia, 'Times New Roman', serif; text-align: center; }
 #intro.go { display: flex; animation: intro 5.5s ease forwards; }
 #intro h1 { margin: 0; font-size: 44px; font-weight: 400; letter-spacing: .45em; text-indent: .45em; }
 #intro p { margin: 0; font-size: 15px; letter-spacing: .12em; font-style: italic; opacity: .8; }
-@keyframes intro { 0%, 35% { opacity: 1; background: #000; } 65% { opacity: 1; background: rgba(0,0,0,0); } 100% { opacity: 0; background: rgba(0,0,0,0); } }
+@keyframes intro { 0%, 35% { opacity: 1; background: #eaf3fa; } 65% { opacity: 1; background: rgba(234,243,250,0); } 100% { opacity: 0; background: rgba(234,243,250,0); } }
+#intro h1 { text-shadow: 0 0 18px #fff; }
 #grain, #shade { position: fixed; pointer-events: none; z-index: 2; display: none; }
 body.horror.playing #grain, body.horror.playing #shade { display: block; }
-#shade { inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.62) 100%); }
-#grain { inset: -60px; opacity: .085; animation: grain .5s steps(1) infinite; }
+#shade { inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(20,30,50,.2) 100%); }
+#grain { inset: -60px; opacity: .025; animation: grain .5s steps(1) infinite; }
 @keyframes grain { 0% { transform: translate(0,0); } 25% { transform: translate(-31px,17px); } 50% { transform: translate(23px,-29px); } 75% { transform: translate(-13px,-21px); } }
 body.horror #pop div { color: #e6e1d8; font-family: Georgia, 'Times New Roman', serif; font-style: normal; font-weight: 700; letter-spacing: .16em; text-shadow: 0 0 12px rgba(0,0,0,.95), 0 2px 0 #000; }
 body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.75), 0 2px 0 #000; }
@@ -285,7 +324,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   <button class="sbtn" id="bPing" data-b="ping">📍</button>
   <button class="sbtn hidden" id="bSpec" data-b="spec" aria-label="Taktická mapa">🎯</button>
   <div id="fxbar"></div>
-  <div id="slots"><button class="slot sel" id="w0" data-b="w0">1 🔫</button><button class="slot" id="w1" data-b="w1">2 .357</button><button class="slot" id="w2" data-b="w2">3 🔪</button><button class="slot" id="w3" data-b="w3">4 💣</button><button class="slot" id="w4" data-b="w4">5 🚀</button></div>
+  <div id="slots"><button class="slot sel" id="w0" data-b="w0"></button><button class="slot" id="w1" data-b="w1"></button><button class="slot" id="w2" data-b="w2"></button><button class="slot" id="w3" data-b="w3"></button><button class="slot" id="w4" data-b="w4"></button></div>
   <div id="hpw"><div id="hpb"></div></div>
   <div id="ammo"><b id="am">30</b><span id="amx">/ 30</span><span id="wn"></span></div>
 </div>
@@ -310,11 +349,12 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   </div>
 </div>
 <div id="flash"></div>
+<div id="wheel" class="hidden"></div>
 <div id="tut" class="hidden">
   <div class="panel narrow"><h2>AKO SA HRÁ</h2><ul id="tutT"></ul><button id="tutX" class="big hot">ROZUMIEM</button></div>
 </div>
 
-<div id="menu" class="screen">
+<div id="menu" class="screen hidden">
   <div class="mm">
     <header class="mm-top">
       <h1 class="logo">CALL OF<span>ŠVAGOR</span></h1>
@@ -322,12 +362,9 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
       <button id="bSet" class="gear" aria-label="Nastavenia ovládania, zvuku a grafiky">⚙</button>
     </header>
     <nav id="modes" class="modes" aria-label="Režim hry">
-      <button id="bStory" class="mode" data-mode="story"><i>📖</i><b>Príbeh</b><small>kampaň, 15 misií</small></button>
       <button class="mode" data-mode="zombie"><i>🧟</i><b>Horda</b><small>20 vĺn a titan</small></button>
       <button class="mode" data-mode="tdm"><i>⚔️</i><b>Tímy</b><small>modrí a červení</small></button>
       <button class="mode" data-mode="coop"><i>🤝</i><b>Švagri</b><small>spolu proti botom</small></button>
-      <button class="mode" data-mode="ffa"><i>🎯</i><b>Každý sám</b><small>každý za seba</small></button>
-      <button class="mode" data-mode="gun"><i>🔫</i><b>Preteky</b><small>zbraň za zabitie</small></button>
     </nav>
     <div class="mm-body">
       <section class="opts" aria-label="Nastavenia zápasu">
@@ -347,7 +384,6 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
         <button id="bSolo" class="big hot">HRAŤ SÁM</button>
         <button id="bHost" class="big">HRAŤ SO ŠVAGROM</button>
         <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
-        <button id="bDaily" class="big quiet"></button>
       </section>
     </div>
   </div>
@@ -373,12 +409,13 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   </div>
 </div>
 
-<div id="story" class="screen hidden">
+<div id="nameS" class="screen">
   <div class="panel narrow">
-    <h2 id="storyT"></h2>
-    <div id="storyList"></div>
-    <div class="row"><button id="bStorySolo" class="big hot">HRAŤ SÁM</button><button id="bStoryDuo" class="big">SO ŠVAGROM</button></div>
-    <button id="bStoryBack" class="big">Späť</button>
+    <h1 class="logo">CALL OF<span>ŠVAGOR</span></h1>
+    <h2>AKO SA VOLÁŠ?</h2>
+    <input id="nameIn" maxlength="12" placeholder="Tvoje meno" autocomplete="off">
+    <p class="help" id="nameErr">Meno uvidí aj švagor. Povinné.</p>
+    <button id="bName" class="big hot">POKRAČOVAŤ</button>
   </div>
 </div>
 

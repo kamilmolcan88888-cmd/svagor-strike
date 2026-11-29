@@ -137,9 +137,8 @@ function addXp(n) {
 function renderRank() { // riadok s hodnosťou v menu + tlačidlá zbraní so zámkami
   const r = rankOf(xp);
   $('rank').textContent = `⭐ ${RANKS[r]} · ${xp} XP` + (r < RANKS.length - 1 ? ` · ${RANKS[r + 1]} o ${rankAt(r + 1) - xp} XP` : '');
-  $('bDaily').textContent = `📅 DENNÁ VÝZVA · ${dailyOf()[0]}` + (localStorage.getItem('svagor_daily') === today() ? ' ✅' : ' · +100 XP');
-  for (const box of document.querySelectorAll('.wsel')) box.innerHTML = WKEYS.map((k, i) => `<button class="wbtn${k === cfg.weapon ? ' sel' : ''}" data-w="${k}"${locked(k) ? ' style="opacity:.45"' : ''}>${TOUCH ? '' : i + 1 + ' · '}${W[k].s}<small>${locked(k) ? '🔒 ' + RANKS[UNLOCK[k]] : W[k].n}</small></button>`).join('')
-    + '<div class="lsel">🚀 ' + LKEYS.map((k) => `<button class="lbtn${k === cfg.launcher ? ' sel' : ''}" data-l="${k}" title="${esc(LNCH[k].info)}">${esc(LNCH[k].n)}</button>`).join('') + '</div>';
+  for (const box of document.querySelectorAll('.wsel')) box.innerHTML = WKEYS.map((k) => `<button class="wbtn${k === cfg.weapon ? ' sel' : ''}" data-w="${k}" title="${esc(W[k].n)}"><img class="wic" alt="" src="${weaponIcon(k)}"><small>${esc(W[k].n)}</small></button>`).join('')
+    + '<div class="lsel">' + LKEYS.map((k) => `<button class="lbtn${k === cfg.launcher ? ' sel' : ''}" data-l="${k}" title="${esc(LNCH[k].info)}"><img class="wic" alt="" src="${weaponIcon('L_' + k)}"><small>${esc(LNCH[k].n)}</small></button>`).join('') + '</div>';
 }
 const myGun = () => (match.mode === 'gun' ? GG[Math.min(me.kills, GG.length - 1)] : cfg.weapon);
 function setGun(e) { // preteky zbraní: zbraň podľa počtu zabití
@@ -212,7 +211,7 @@ const WEATHER = { // [obloha, najďalšia hmla, svetlo oblohy, slnko, farba slnk
 // sídlisko proti horde má vlastnú hororovú náladu: šero s krvavým slnkom, tmavá noc s mesiacom, búrka s bleskami; hustá hmla od pár metrov
 // [obloha a hmla, najďalšia hmla, svetlo oblohy, slnko/mesiac, ich farba, kotúč, farba oblohy, farba zeme, baterka]
 const HW = {
-  day: [0x3c4541, 85, 1.05, 0.7, 0xd98a52, 0xb0402a, 0xb4c2b8, 0x2e2a24, 0],
+  day: [0xbfdcef, 190, 1.7, 2.0, 0xfff1d6, 0xfff6d0, 0xe8f2ff, 0x7d8f5a, 0], // svetlý slnečný deň (predtým šero s krvavým slnkom)
   night: [0x06090d, 52, 0.38, 0.45, 0x8aa0c8, 0xd6dbe4, 0x90a2bc, 0x141210, 1],
   rain: [0x262c2f, 62, 0.62, 0.4, 0xa8b0b8, 0x7a8288, 0x9fabb2, 0x1c1a18, 1],
 };
@@ -759,6 +758,23 @@ function decorate(group) {
       for (let i = Math.min(14, Math.round((w * d) / 150)); i > 0; i--) {
         const x = x0 + R() * w, z = z0 + R() * d;
         if (inPoly(a.poly, x, z) && free(x, z) && roadD(x, z) > 0.8) ball(TREE[i % 3], 0.5 + R() * 0.4, x, 0.3, z, 0.7);
+      }
+    }
+    for (const a of J.areas || []) { // polia: brázdy striedavo hnedé a zelené; lúky: kvety
+      if (a.poly.length < 3) continue;
+      const xs = a.poly.map((p) => p[0]), zs = a.poly.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), x1 = Math.max(...xs), z1 = Math.max(...zs);
+      if (a.kind === 'field') {
+        let n = 0;
+        for (let x = x0 + 1.5; x < x1 && n < 90; x += 2.6, n++) { // pruhy rovnobežné s osou z, orezané polygónom po krokoch
+          let s = null;
+          for (let z = z0; z <= z1 + 2; z += 2) {
+            const ins = z <= z1 && inPoly(a.poly, x, z) && roadD(x, z) > 1;
+            if (ins && s === null) s = z;
+            if ((!ins || z + 2 > z1) && s !== null) { const e = ins ? z : z - 2; if (e - s > 3) mark(n % 2 ? 0xb89a4a : 0x8fa244, 1.3, e - s, x, (s + e) / 2, 0, 0.05); s = null; }
+          }
+        }
+      } else if (a.kind === 'meadow' || a.kind === 'grass') {
+        for (let i = Math.min(30, Math.round(((x1 - x0) * (z1 - z0)) / 300)); i > 0; i--) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0); if (inPoly(a.poly, x, z) && roadD(x, z) > 1) mark([0xffffff, 0xffe066, 0xff9ad0, 0x9ac8ff][i % 4], 0.35, 0.35, x, z, 0, 0.06); }
       }
     }
     const P = J.pois || {};
@@ -2140,6 +2156,52 @@ const GUN_EXTRA = {
   r870: [['b', .006, .02, .07, .027, .01, -.05, 's']],
 };
 const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40 });
+// ďalšie zbrane (podľa skutočných): model je z podobnej zbrane v inej farbe (pal = náhrada farieb)
+Object.assign(W, {
+  scar: { n: 'FN SCAR-H', s: 'SCAR', dmg: 38, head: 2.1, leg: 0.75, rate: 0.1, mag: 20, rel: 2.5, hip: 0.022, ads: 0.003, move: 0.014, pel: 1, rec: 0.018, zoom: 1.5, spd: 0.96, v: 715, fall: [45, 150, 0.75], pen: 0.75, snd: 'ar' },
+  g36: { n: 'HK G36C', s: 'G36', dmg: 24, head: 2.1, leg: 0.75, rate: 0.075, mag: 30, rel: 2.1, hip: 0.018, ads: 0.003, move: 0.011, pel: 1, rec: 0.009, zoom: 1.5, spd: 1.01, v: 920, fall: [35, 130, 0.72], pen: 0.55, snd: 'ar' },
+  aug: { n: 'Steyr AUG', s: 'AUG', dmg: 26, head: 2.1, leg: 0.75, rate: 0.083, mag: 30, rel: 2.3, hip: 0.018, ads: 0.0028, move: 0.011, pel: 1, rec: 0.009, zoom: 1.8, spd: 1, v: 970, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
+  ump45: { n: 'HK UMP-45', s: 'UMP', dmg: 24, head: 1.8, leg: 0.8, rate: 0.092, mag: 25, rel: 2, hip: 0.021, ads: 0.007, move: 0.006, pel: 1, rec: 0.008, zoom: 1.2, spd: 1.07, v: 280, fall: [14, 45, 0.55], pen: 0.35, snd: 'smg' },
+  vector: { n: 'KRISS Vector', s: 'VEC', dmg: 20, head: 1.7, leg: 0.8, rate: 0.052, mag: 25, rel: 1.8, hip: 0.024, ads: 0.008, move: 0.005, pel: 1, rec: 0.006, zoom: 1.2, spd: 1.1, v: 290, fall: [12, 40, 0.55], pen: 0.3, snd: 'smg' },
+  spas12: { n: 'Franchi SPAS-12', s: 'SPAS', dmg: 17, head: 1.3, leg: 0.8, rate: 0.5, mag: 8, rel: 3.2, hip: 0.07, ads: 0.05, move: 0, pel: 8, rec: 0.06, zoom: 1.15, spd: 1.02, v: 400, fall: [8, 25, 0.3], pen: 0.1, snd: 'shotgun' },
+  m14: { n: 'M14 EBR', s: 'M14', dmg: 62, head: 2.4, chest: 1.3, leg: 0.8, rate: 0.22, mag: 20, rel: 2.8, hip: 0.05, ads: 0.002, move: 0.03, pel: 1, rec: 0.035, zoom: 3, spd: 0.94, v: 850, fall: [80, 250, 0.85], pen: 0.85, snd: 'sniper' },
+});
+GUNS.scar = { ...GUNS.ak47, pal: { w: 0x5b4a30, m: 0x8a7a55, b: 0x6a5c3e } };
+GUNS.g36 = { ...GUNS.m16, pal: { b: 0x34382e, m: 0x555a4a } };
+GUNS.aug = { ...GUNS.p90, pal: { g: 0x4c5a3a, b: 0x2d3a28, t: 0x8a9a6a } };
+GUNS.ump45 = { ...GUNS.mp5, pal: { b: 0x5a5648, m: 0x6d6a5a } };
+GUNS.vector = { ...GUNS.scorpion, pal: { g: 0x1d1e20, m: 0x3a3c40 } };
+GUNS.spas12 = { ...GUNS.r870, pal: { w: 0x2a2a2c, m: 0x3a3a3e } };
+GUNS.m14 = { ...GUNS.svd, pal: { w: 0x8a5a2a, m: 0x2f3236, b: 0x23252a } };
+WKEYS.splice(0, WKEYS.length, 'ak47', 'scar', 'm16', 'g36', 'aug', 'mp5', 'ump45', 'p90', 'vector', 'scorpion', 'r870', 'spas12', 'm249', 'pkm', 'm60', 'mg42', 'svd', 'm14', 'm24', 'awm', 'm82');
+if (!WKEYS.includes(cfg.weapon)) cfg.weapon = 'ak47';
+if (!['zombie', 'tdm', 'coop'].includes(cfg.mode)) cfg.mode = 'zombie'; // zostali len Horda, Tímy a Švagri
+if (cfg.mode === 'zombie' && !MAPS[cfg.map]?.zombie) cfg.map = 'komenskeho';
+// miniatúra zbrane zo strany (kreslí sa z kvádrov modelu), uložená ako obrázok
+const ICONS = {};
+function weaponIcon(k) {
+  if (k === 'rpg') k = 'L_rpg';
+  if (ICONS[k]) return ICONS[k];
+  const G = GUNS[k] || GUNS.ak47, c = document.createElement('canvas'), W_ = 96, H_ = 36;
+  c.width = W_; c.height = H_;
+  const g = c.getContext('2d'), rects = [];
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (const [s, w, h, d, x, y, z, m, rx] of G.p) {
+    const L = s === 'b' ? d : s === 'c' ? d : w * 2, T = s === 'b' ? h : s === 'c' ? w * 2 : w * 2, cu = -z, cv = -y;
+    rects.push([cu, cv, L, T, m, rx || 0]);
+    u0 = Math.min(u0, cu - L / 2); u1 = Math.max(u1, cu + L / 2); v0 = Math.min(v0, cv - T / 2); v1 = Math.max(v1, cv + T / 2);
+  }
+  const sc = Math.min((W_ - 6) / (u1 - u0), (H_ - 6) / (v1 - v0)), ox = (W_ - (u1 - u0) * sc) / 2 - u0 * sc, oy = (H_ - (v1 - v0) * sc) / 2 - v0 * sc;
+  for (const [cu, cv, L, T, m, rx] of rects) {
+    const col = '#' + ((G.pal?.[m] ?? GM[m]) | 0x1000000).toString(16).slice(1);
+    g.save(); g.translate(cu * sc + ox, cv * sc + oy); if (rx) g.rotate(-rx); g.fillStyle = col; g.fillRect(-L * sc / 2, -T * sc / 2, Math.max(1, L * sc), Math.max(1, T * sc)); g.restore();
+  }
+  return (ICONS[k] = c.toDataURL());
+}
+const slotKeys = () => [me?.primary || cfg.weapon, 'revolver', 'knife', 'grenade', 'L_' + (me?.lk || cfg.launcher || 'rpg')];
+function slotIcons() { // malé ikony zbraní pod 1–5 namiesto textu (nezakrývajú zbraň)
+  slotKeys().forEach((k, i) => { const el = $('w' + i), key = k; if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = `<i>${i + 1}</i><img alt="" src="${weaponIcon(key)}">`; } });
+}
 const gunKey = (k, lk) => (k === 'rpg' ? 'L_' + (lk && lk !== 'rpg' ? lk : 'rpg') : k);
 function gunModel(k, lk) {
   k = gunKey(k, lk);
@@ -2149,7 +2211,7 @@ function gunModel(k, lk) {
     if (s === 'c') geo.rotateX(Math.PI / 2);
     if (rx) geo.rotateX(rx);
     geo.translate(x, y, z);
-    bins.push(colGeo(geo, GM[m]));
+    bins.push(colGeo(geo, G.pal?.[m] ?? GM[m]));
   }
   // celá zbraň je jedna sieť s farbami vo vrcholoch = jedno vykreslenie
   g.add(new THREE.Mesh(mergeGeometries(bins), gunMat));
@@ -2158,7 +2220,7 @@ function gunModel(k, lk) {
 }
 let vmSight = 0.05;
 function buildVM(k) {
-  vm.clear();
+  vm.clear(); if (me) slotIcons();
   const G = GUNS[gunKey(k, me?.lk)] || GUNS.ak47, gun = gunModel(k, me?.lk), glove = new THREE.MeshLambertMaterial({ color: 0x222222 });
   gun.scale.setScalar(0.62);
   vm.add(gun);
@@ -3449,14 +3511,20 @@ const PADN = { xbox: ['A', 'B', 'X', 'Y'], ps: ['✕', '○', '□', '△'], pad
 function padHelp() {
   const k = pad.on ? padKind(pad.name) : 'xbox', [a, b, x, y] = PADN[k], p = k === 'ps' ? ['L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Options', 'Share'] : ['LB', 'RB', 'LT', 'RT', 'LS', 'RS', 'Menu', 'View'];
   $('padInfo').innerHTML = (pad.on ? `🎮 <b>${esc(k === 'ps' ? 'PlayStation' : k === 'xbox' ? 'Xbox' : 'Ovládač')}</b> pripojený (${esc(pad.name.slice(0, 40))})` : '🎮 Žiadny ovládač. Pripoj Xbox alebo PS4/PS5 (USB alebo Bluetooth) a stlač ľubovoľné tlačidlo.')
-    + `<br><small>Ľavá páčka: chôdza/jazda · pravá: mierenie · ${p[3]}: paľ · ${p[2]}: mier · ${a}: skok · ${b}: čup · ${x}: nabi · ${y}: nastúp/vystúp · ${p[0]}/${p[1]}: zbraň · ${p[4]}: šprint · ${p[5]}: nôž · krížik ↑ značka ↓ batoh ← UAV → nálet · ${p[6]}: pauza · ${p[7]}: taktická mapa</small>`;
+    + `<br><small>Ľavá páčka: chôdza/jazda · pravá: mierenie · ${p[3]}: paľ · ${p[2]}: mier · ${a}: skok · ${b}: čup · ${x}: nabi · ${y}: nastúp/vystúp · ${p[1]}: ďalšia zbraň · podrž ${p[0]}: výber zbrane (krížik ←/→) · ${p[4]}: šprint · ${p[5]}: nôž · krížik ↑ značka ↓ batoh ← UAV → nálet · ${p[6]}: pauza · ${p[7]}: taktická mapa</small>`;
 }
 addEventListener('gamepadconnected', (e) => { const id = e.gamepad?.id || 'Gamepad'; pad.on = true; pad.name = id; toast('🎮 ' + (padKind(id) === 'ps' ? 'PlayStation' : padKind(id) === 'xbox' ? 'Xbox' : 'Ovládač') + ' pripojený'); padHelp(); });
 addEventListener('gamepaddisconnected', () => { pad.on = !!([...(navigator.getGamepads?.() || [])].find(Boolean)); pad.fwd = pad.str = 0; padHelp(); });
 const dz = (v, d = 0.18) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+const SLOTN = ['Puška', 'Revolver', 'Nôž', 'Granát', 'Raketomet'];
+function showWheel() { // výber zbrane ovládačom: päť ikon, vybraná je zvýraznená
+  const w = $('wheel'); w.classList.remove('hidden');
+  w.innerHTML = slotKeys().map((k, i) => `<div class="${i === pad.sel ? 'sel' : ''}"><img alt="" src="${weaponIcon(k)}">${i + 1} · ${SLOTN[i]}</div>`).join('');
+}
 function pollPad(dt) {
   const g = [...(navigator.getGamepads?.() || [])].find((x) => x && x.connected);
-  if (!g) return;
+  document.body.classList.toggle('padon', !!g); // s ovládačom zmiznú dotykové kruhy a lišta zbraní
+  if (!g) { if (pad.wheel) { pad.wheel = false; pad.lbT = 0; $('wheel').classList.add('hidden'); } return; }
   if (!pad.on) { pad.on = true; pad.name = g.id; padHelp(); }
   const B = g.buttons.map((b) => !!b.pressed), V = (i) => g.buttons[i]?.value || 0, was = pad.btn, edge = (i) => B[i] && !was[i], rel = (i) => !B[i] && was[i];
   pad.btn = B;
@@ -3477,10 +3545,22 @@ function pollPad(dt) {
   if (edge(1)) toggleCrouch();
   if (edge(2)) { if (v) input.alt = true; else reload(me); } if (rel(2)) input.alt = false;
   if (edge(3)) useVehicle();
-  if (edge(4) || edge(5)) selectSlot((me.slot + (edge(5) ? 1 : 4)) % 5);
+  // zbrane: podržanie ľavého tlačidla (LB/L1) otvorí výber (krížik vľavo/vpravo alebo pravá páčka), po pustení sa vyberie; RB = ďalšia zbraň
+  if (edge(5)) selectSlot((me.slot + 1) % 5);
+  if (B[4]) {
+    if (!pad.lbT) pad.lbT = performance.now();
+    if (!pad.wheel && performance.now() - pad.lbT > 250) { pad.wheel = true; pad.sel = me.slot; showWheel(); }
+    if (pad.wheel) {
+      const stepR = edge(15) || (rx > 0.6 && !pad.rxHold), stepL = edge(14) || (rx < -0.6 && !pad.rxHold);
+      pad.rxHold = Math.abs(rx) > 0.6;
+      if (stepR) pad.sel = (pad.sel + 1) % 5; if (stepL) pad.sel = (pad.sel + 4) % 5;
+      if (stepR || stepL) showWheel();
+    }
+  } else if (pad.lbT) { if (pad.wheel) { selectSlot(pad.sel); $('wheel').classList.add('hidden'); } else selectSlot((me.slot + 4) % 5); pad.lbT = 0; pad.wheel = false; pad.rxHold = false; }
+  if (pad.wheel) return;
   if (edge(10)) input.sprintPad = !input.sprintPad;
   if (edge(11)) selectSlot(2);
-  if (edge(12)) ping(); if (edge(13)) toggleBag(); if (edge(14)) useStreak(0); if (edge(15)) useStreak(1);
+  if (edge(12)) ping(); if (edge(13)) toggleBag(); if (edge(14) && !B[4]) useStreak(0); if (edge(15) && !B[4]) useStreak(1);
   if (edge(8)) openTmap();
 }
 // ---------- vstup ----------
@@ -3617,6 +3697,7 @@ function setControls() {
   $('bAds').classList.remove('on');
   $('slots').classList.toggle('hidden', !!t || !me?.alive);
   for (let k = 0; k < 5; k++) $('w' + k).classList.toggle('sel', k === (me?.slot || 0));
+  slotIcons();
   Object.assign(input, { ads: false, up: false, down: false, alt: false });
 }
 
@@ -4560,12 +4641,12 @@ function prep() {
   }
 }
 $('bSolo').onclick = () => { prep(); role = 'solo'; storyPick = null; startMatch(); };
-$('bDaily').onclick = () => { // pravidlá dňa dočasne prepíšu nastavenia, leave() ich vráti
-  prep();
-  dailyKeep = { ...cfg };
-  Object.assign(cfg, { map: 'mesto', mode: 'ffa', weather: 'day', diff: 1, bots: 5 }, dailyOf()[1]);
-  role = 'solo'; startMatch();
-};
+// povinné meno pri každom spustení (predvyplnené z minula)
+$('nameIn').value = cfg.name || '';
+const nameOk = () => { const n = $('nameIn').value.trim().slice(0, 12); if (!n) { $('nameErr').textContent = 'Napíš svoje meno.'; $('nameErr').style.color = '#d6342a'; $('nameIn').focus(); return; } cfg.name = n; $('name').value = n; saveCfg(); show('menu'); };
+$('bName').onclick = nameOk;
+$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') nameOk(); });
+show('nameS');
 const closeTut = () => { if ($('tut').classList.contains('hidden')) return; $('tut').classList.add('hidden'); paused = false; resumeT = performance.now(); lockMouse(); };
 $('tutX').onclick = closeTut;
 $('tut').addEventListener('pointerdown', (e) => { if (e.target === $('tut')) closeTut(); }); // ťuk mimo panela návod zavrie
@@ -4618,21 +4699,7 @@ $('bLayOk').onclick = showPause; // pauza vypne rozloženie a uloží ho
 $('bLayReset').onclick = () => { delete cfg.pos; applyPos(); };
 applyPos();
 $('bHost').onclick = () => { prep(); storyPick = null; hostGame(); };
-// príbeh: výber misie, hrať sám alebo so švagrom (hostiteľ vytvorí hru, švagor sa pripojí kódom)
-const storyOpen = () => clamp(+localStorage.getItem('svagor_story') || 1, 1, CAMPAIGN.length); // koľko misií je odomknutých
-let storySel = 0;
-function renderStory() {
-  const open = storyOpen();
-  storySel = Math.min(storySel, open - 1);
-  $('storyT').textContent = 'NÁKAZA';
-  $('storyList').innerHTML = CAMPAIGN.map((M, i) => (M.chapter !== CAMPAIGN[i - 1]?.chapter ? `<h3 class="ch">${esc(CHAPTERS[M.chapter - 1])}</h3>` : '') // nadpis kapitoly
-    + `<button class="mis${i === storySel ? ' sel' : ''}" data-m="${i}"${i >= open ? ' disabled' : ''}><b>${i + 1}. ${esc(M.name)}${i >= open ? ' 🔒' : ''}</b><small>${esc(M.desc)}</small></button>`).join('');
-}
-$('bStory').onclick = () => { renderStory(); show('story'); };
-$('storyList').onclick = (e) => { const b = e.target.closest('.mis'); if (b && !b.disabled) { storySel = +b.dataset.m; renderStory(); } };
-$('bStorySolo').onclick = () => { prep(); role = 'solo'; storyPick = storySel; startMatch(); };
-$('bStoryDuo').onclick = () => { prep(); storyPick = storySel; hostGame(); };
-$('bStoryBack').onclick = () => show('menu');
+// príbeh a denná výzva boli z hry odstránené (kód misií ostáva neaktívny v pribeh.js)
 $('bJoin').onclick = () => {
   const c = $('code').value.trim();
   if (!/^\d{4}$/.test(c)) return toast('Zadaj 4-miestny kód od švagra');

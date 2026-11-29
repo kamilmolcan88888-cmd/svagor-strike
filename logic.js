@@ -415,6 +415,95 @@ function scatterTrees(J, b, houses = []) {
   return out;
 }
 
+// viac života na mapách z OSM: aleje stromov pri cestách, kríky pri domoch, záhradky s plotom a kôlňou, semafory na križovatkách, závory na vedľajších cestách;
+// miesta sa vyberú raz (J.scn, rovnaké u oboch hráčov), z nich sa pri každej stavbe mapy urobia boxy
+function scenery(J, b, houses, segs, roadD) {
+  const r = rng(41), P = J.pois || {}, half = J.half, S = { trees: [], bush: [], gard: [], light: [], bar: [] };
+  const keep = [...(P.playerSpawns || []), ...(P.spawns || []), ...(P.zombieSpawns || [])];
+  const clear = (x, z, rr) => Math.abs(x) < half - 5 && Math.abs(z) < half - 5 && !blockedAt(b, x, z, rr) && roadD(x, z) > rr + 0.3
+    && !houses.some(([a, c, e, f]) => x > a - rr - 1 && x < e + rr + 1 && z > c - rr - 1 && z < f + rr + 1)
+    && !keep.some(([a, c]) => Math.hypot(a - x, c - z) < rr + 3) && !(P.base && Math.hypot(P.base[0] - x, P.base[1] - z) < 14) && !(P.vehicles || []).some((v) => Math.hypot(v.x - x, v.z - z) < rr + 4);
+  const R1 = (v) => Math.round(v * 10) / 10, T = J.trees;
+  // aleje: strom každých 16 m po oboch stranách ciest širších ako 5 m
+  for (const rd of J.roads || []) {
+    if (/foot|path|track|service/.test(rd.kind) || rd.w < 5) continue;
+    let acc = 0, side = 1;
+    for (let i = 0; i + 1 < rd.pts.length; i++) {
+      const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L, o = rd.w / 2 + 2.8;
+      for (let t = 8 - acc; t < L; t += 16) {
+        side = -side;
+        const x = ax + ux * t + uz * o * side, z = az + uz * t - ux * o * side;
+        if (T.length + S.trees.length < 650 && clear(x, z, 1.5) && ![...T, ...S.trees].some((q) => Math.hypot(q[0] - x, q[1] - z) < 4.5)) S.trees.push([R1(x), R1(z)]);
+      }
+      acc = (acc + L) % 16;
+    }
+  }
+  // kríky pri stenách domov (len na trávnatej strane, ďalej od ciest)
+  for (const g of J.buildings) {
+    if (g.kind === 'garage' || S.bush.length >= 170) continue;
+    for (let i = 0; i < g.poly.length; i++) {
+      const p = g.poly[i], q = g.poly[(i + 1) % g.poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 6) continue;
+      const nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L;
+      for (let t = 3; t < L - 2; t += 7 + r() * 5) {
+        const mx = p[0] + ((q[0] - p[0]) * t) / L, mz = p[1] + ((q[1] - p[1]) * t) / L;
+        for (const sg of [1, -1]) { const x = mx + nx * 1.4 * sg, z = mz + nz * 1.4 * sg; if (!inPoly(g.poly, x, z) && clear(x, z, 0.9) && roadD(x, z) > 2.5 && S.bush.length < 170 && r() < 0.55) S.bush.push([R1(x), R1(z)]); }
+      }
+    }
+  }
+  // záhradky 7 × 9 m s plotom (brána na jednej strane), kôlňou a záhonmi: pri domoch
+  const plots = [];
+  for (const g of J.buildings) {
+    if (S.gard.length >= 14) break;
+    if (g.kind === 'garage' || polyArea(g.poly) > 400) continue;
+    const [x0, z0, x1, z1] = bbox(g.poly);
+    for (const [cx, cz] of [[(x0 + x1) / 2, z0 - 9], [(x0 + x1) / 2, z1 + 9], [x0 - 9, (z0 + z1) / 2], [x1 + 9, (z0 + z1) / 2]]) {
+      const x = R1(cx), z = R1(cz);
+      if (S.gard.length >= 14 || plots.some(([a, c]) => Math.hypot(a - x, c - z) < 12)) continue;
+      if ([[0, 0], [-3.5, -4.5], [3.5, -4.5], [-3.5, 4.5], [3.5, 4.5]].every(([dx, dz]) => clear(x + dx, z + dz, 1.0))) { plots.push([x, z]); S.gard.push([x, z, Math.floor(r() * 4)]); }
+    }
+  }
+  // semafory: križovatky = body, v ktorých sa stretnú aspoň tri úseky ciest
+  const cnt = new Map();
+  for (const rd of J.roads || []) { if (/foot|path|track/.test(rd.kind) || rd.w < 5) continue; for (const [x, z] of rd.pts) { const k = Math.round(x / 3) + ',' + Math.round(z / 3), c = cnt.get(k) || { n: 0, x, z, w: rd.w }; c.n++; c.w = Math.max(c.w, rd.w); cnt.set(k, c); } }
+  for (const c of cnt.values()) if ((c.n >= 3 || (c.n >= 2 && c.w >= 6)) && S.light.length < 10 && S.light.every(([a, d]) => Math.hypot(a - c.x, d - c.z) > 40) && clear(c.x + c.w / 2 + 1.2, c.z + c.w / 2 + 1.2, 0.4)) S.light.push([R1(c.x + c.w / 2 + 1.2), R1(c.z + c.w / 2 + 1.2), -1, -1]);
+  // závory: na vedľajších cestách rovnobežných s osou, ďalej od základne; zatvárajú polovicu cesty (druhá ostane voľná)
+  for (const rd of J.roads || []) {
+    if (rd.kind !== 'service' || rd.w < 3 || S.bar.length >= 6) continue;
+    for (let i = 0; i + 1 < rd.pts.length && S.bar.length < 6; i++) {
+      const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+      if (L < 12 || Math.min(Math.abs(dx), Math.abs(dz)) / L > 0.25 || r() > 0.35) continue;
+      const x = R1((ax + bx) / 2), z = R1((az + bz) / 2), along = Math.abs(dx) > Math.abs(dz);
+      if (S.bar.every(([a, c]) => Math.hypot(a - x, c - z) > 40) && !(P.base && Math.hypot(P.base[0] - x, P.base[1] - z) < 25) && !keep.some(([a, c]) => Math.hypot(a - x, c - z) < 6) && !blockedAt(b, x, z, 0.4)) S.bar.push([x, z, along ? 1 : 0, R1(rd.w)]);
+    }
+  }
+  return S;
+}
+function sceneryBoxes(S, b) {
+  const wood = 0xe3c58a, pushB = (x0, y0, z0, x1, y1, z1, k, c) => b.push({ ...B(x0, y0, z0, x1, y1, z1, k), c });
+  for (const [x, z] of S.bush) pushB(x - 0.7, 0, z - 0.7, x + 0.7, 1.1, z + 0.7, 'hedge');
+  for (const [x, z, gate] of S.gard) { // plot po obvode, medzera 1,8 m na strane `gate` (0 sever, 1 juh, 2 západ, 3 východ)
+    const hw = 3.5, hd = 4.5, t = 0.06, h = 1.2;
+    const sides = [[x - hw, z - hd, x + hw, z - hd + 2 * t, 0], [x - hw, z + hd - 2 * t, x + hw, z + hd, 1], [x - hw, z - hd, x - hw + 2 * t, z + hd, 2], [x + hw - 2 * t, z - hd, x + hw, z + hd, 3]];
+    for (const [a, c, e, f, id] of sides) {
+      if (id !== gate) { pushB(a, 0, c, e, h, f, 'low', wood); continue; }
+      if (id < 2) { pushB(a, 0, c, x - 0.9, h, f, 'low', wood); pushB(x + 0.9, 0, c, e, h, f, 'low', wood); } else { pushB(a, 0, c, e, h, z - 0.9, 'low', wood); pushB(a, 0, z + 0.9, e, h, f, 'low', wood); }
+    }
+    pushB(x - 3, 0, z - 3.6, x + 3, 0.28, z - 2.2, 'low', 0x5b3b22); pushB(x - 3, 0, z - 0.8, x + 3, 0.28, z + 0.6, 'low', 0x5b3b22); // záhony
+    pushB(x - 2.9, 0.28, z - 3.5, x + 2.9, 0.5, z - 2.3, 'low', 0x4f9a3a); pushB(x - 2.9, 0.28, z - 0.7, x + 2.9, 0.5, z + 0.5, 'low', 0xd96a3a);
+    pushB(x + 1.2, 0, z + 2.2, x + 3.2, 2.1, z + 4.0, 'concrete', 0x9c6b4a); // kôlňa
+  }
+  for (const [x, z] of S.light) { // semafor: stĺp, skrinka a tri svetlá
+    pushB(x - 0.1, 0, z - 0.1, x + 0.1, 4.6, z + 0.1, 'pillar', 0x2f3237); pushB(x - 0.22, 3.5, z - 0.22, x + 0.22, 4.7, z + 0.22, 'low', 0x15171a);
+    for (const [y, col] of [[4.35, 0xe03a2a], [4.05, 0xf0b020], [3.75, 0x3ad060]]) pushB(x - 0.12, y - 0.1, z + 0.22, x + 0.12, y + 0.1, z + 0.3, 'low', col);
+  }
+  for (const [x, z, along, w] of S.bar) { // závora: stĺpik a pruhované rameno cez polovicu cesty
+    const n = Math.round((w * 0.55) / 0.8);
+    if (along) { pushB(x - 0.15, 0, z + w / 2 - 0.15, x + 0.15, 1.2, z + w / 2 + 0.15, 'concrete', 0xd9d9d9); for (let i = 0; i < n; i++) pushB(x - 0.06, 1.05, z + w / 2 - 0.15 - (i + 1) * 0.8, x + 0.06, 1.2, z + w / 2 - 0.15 - i * 0.8, 'low', i % 2 ? 0xf2f2f2 : 0xd62d20); }
+    else { pushB(x + w / 2 - 0.15, 0, z - 0.15, x + w / 2 + 0.15, 1.2, z + 0.15, 'concrete', 0xd9d9d9); for (let i = 0; i < n; i++) pushB(x + w / 2 - 0.15 - (i + 1) * 0.8, 1.05, z - 0.06, x + w / 2 - 0.15 - i * 0.8, 1.2, z + 0.06, 'low', i % 2 ? 0xf2f2f2 : 0xd62d20); }
+  }
+}
+
 export function osmMap(J) {
   const half = J.half, b = arena(half, J.ground === 'grass' ? 'grass' : 'asphalt', 5, 160).map((q) => (q.k === 'outer' ? { ...q, hide: 1 } : q));
   // OSM na sídlisku nemá poschodia: veľký obytný blok = panelák (4 poschodia, plochá strecha)
@@ -427,6 +516,8 @@ export function osmMap(J) {
   const spans = []; // ktoré boxy patria ktorému domu (na neskoršie zaplnenie)
   for (const g of homes) { const n = b.length, h = houseBoxes(g, b, roadD); if (h) { houses.push(h); spans.push([g, n, b.length, h]); } else bldBoxes(g.poly, g.h, 'bld', b); }
   if (!J.trees?.length) J.trees = scatterTrees(J, b, houses);
+  if (!J.scn) { J.scn = scenery(J, b, houses, segs, roadD); J.trees.push(...J.scn.trees); } // raz za dáta (cache), potom len boxy
+  sceneryBoxes(J.scn, b);
   for (const [x, z] of J.trees) b.push({ ...B(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25, 'trunk'), hide: 1 });
   const P = J.pois || {};
   if (P.plagueColumn) { const [x, z] = P.plagueColumn; b.push(B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'concrete'), B(x - 0.35, 1.2, z - 0.35, x + 0.35, 8, z + 0.35, 'pillar')); }
