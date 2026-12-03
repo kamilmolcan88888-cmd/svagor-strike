@@ -6,6 +6,8 @@ import { LINES, SPEAKERS } from './pribeh.js';
 import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
+// úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
+const store = (() => { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; } catch { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; } })();
 const TOUCH = matchMedia('(pointer: coarse)').matches || location.search.includes('touch'); // ?touch = dotykové rozhranie aj na počítači (test)
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -126,26 +128,26 @@ const CAR_COL = [0xc0392b, 0x2e86de, 0xecf0f1, 0xf1c40f, 0x27ae60, 0x34495e];
 const MATCH_TIME = 360;
 const PREFIX = 'svagorstrike-v1-';
 
-const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'zombie', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'komenskeho', weather: 'day', btn: 1, music: 0.6, voice: true, ff: true, padSens: 1, padInvert: false, launcher: 'rpg', nade: 'frag' }, JSON.parse(localStorage.getItem('svagor_cfg') || '{}')); // nový hráč začína hordou na sídlisku
+const cfg = Object.assign({ q: 'auto', name: '', sens: 1, autoFire: TOUCH, mode: 'zombie', bots: 5, diff: 1, limit: 20, weapon: 'ak47', map: 'komenskeho', weather: 'day', btn: 1, music: 0.6, voice: true, ff: true, padSens: 1, padInvert: false, launcher: 'rpg', nade: 'frag', autoReload: true, navArrow: true }, (() => { try { return JSON.parse(store.getItem('svagor_cfg') || '{}') || {}; } catch { return {}; } })()); // nový hráč začína hordou na sídlisku
 if (!MAPS[cfg.map] || MAPS[cfg.map].hidden) cfg.map = 'mesto';
 if (!WKEYS.includes(cfg.weapon)) cfg.weapon = 'ak47';
 if (!LNCH[cfg.launcher]) cfg.launcher = 'rpg';
 if (!NADE[cfg.nade]) cfg.nade = 'frag';
-const saveCfg = () => localStorage.setItem('svagor_cfg', JSON.stringify(cfg));
+const saveCfg = () => store.setItem('svagor_cfg', JSON.stringify(cfg));
 const myName = () => cfg.name || 'Hráč';
 
 // ---------- hodnosti: XP za zabitia a výhry, vyššia hodnosť odomyká zbrane (uložené v tomto prehliadači) ----------
 const RANKS = ['Vojak', 'Slobodník', 'Desiatnik', 'Čatár', 'Rotmajster', 'Poručík', 'Kapitán', 'Major', 'Plukovník', 'Generál švagor'];
 const UNLOCK = { ak47: 0, mp5: 0, m16: 0, scar: 1, ump45: 1, r870: 1, g36: 2, vector: 2, scorpion: 2, aug: 3, p90: 3, spas12: 3, svd: 4, m14: 4, m249: 5, pkm: 5, m24: 5, mg42: 6, m60: 6, awm: 7, m82: 8 }; // od ktorej hodnosti (v nastaveniach sa dá vypnúť)
 const GG = ['mp5', 'scorpion', 'p90', 'ak47', 'm16', 'r870', 'svd']; // preteky zbraní: každé zabitie = ďalšia zbraň
-let xp = Math.max(0, Math.floor(+localStorage.getItem('svagor_xp')) || 0), xpGain = 0;
+let xp = Math.max(0, Math.floor(+store.getItem('svagor_xp')) || 0), xpGain = 0;
 const rankAt = (r) => 30 * r * (r + 1); // XP potrebné na hodnosť r: 60, 180, 360, 600, 900…
 const rankOf = (x) => { let r = 0; while (r < RANKS.length - 1 && x >= rankAt(r + 1)) r++; return r; };
 const locked = (k) => !cfg.allGuns && (UNLOCK[k] || 0) > rankOf(xp); // zbraň čaká na hodnosť, pokiaľ nie je zapnuté „všetky zbrane“
 if (locked(cfg.weapon)) cfg.weapon = 'ak47';
 function addXp(n) {
   const r0 = rankOf(xp);
-  xp += n; xpGain += n; localStorage.setItem('svagor_xp', xp);
+  xp += n; xpGain += n; store.setItem('svagor_xp', xp);
   const r = rankOf(xp);
   if (r > r0) { pop('⭐ POVÝŠENIE · ' + RANKS[r].toUpperCase()); sfx('ready'); for (const k of WKEYS) if (UNLOCK[k] > r0 && UNLOCK[k] <= r) pop('🔓 ' + W[k].n.toUpperCase()); renderRank(); }
 }
@@ -179,7 +181,10 @@ function simV(v) { const d = v.driver && ents.get(v.driver); return d ? owns(d) 
 
 // ---------- scéna ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' }); }
+  catch (e) { document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0b0f14;color:#fff;font:18px system-ui">Tento prehliadač nepodporuje WebGL 2. Skús aktualizovať Safari, Chrome, Firefox alebo Edge, prípadne zapnúť hardvérové zrýchlenie.</div>'); throw e; }
+})();
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 let frameN = 0;
@@ -290,12 +295,12 @@ function rainMask() {
 const IPHONE = TOUCH && devicePixelRatio >= 3; // iPhone 15 / 15 Pro Max: 3× displej s výkonným čipom, stačí 1,5–2× (nie plných 3×)
 const QL = [[TOUCH ? (IPHONE ? 1 : 0.8) : 1, false], [TOUCH ? (IPHONE ? 1.5 : 1.15) : 1.5, true], [TOUCH ? (IPHONE ? 2 : 1.5) : 2, true]]; // [max. pixel ratio, tiene]
 const QN = ['nízka', 'stredná', 'vysoká'];
-let qLevel = -1, qBad = 0, fps = 60;
+let qLevel = -1, qBad = 0, fps = 60, vw = 0, vh = 0; // vw, vh = skutočná veľkosť plátna na stránke
 function setQuality(l) {
   if (l === qLevel) return;
   qLevel = l;
   renderer.setPixelRatio(Math.min(devicePixelRatio, QL[l][0]));
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(vw || innerWidth, vh || innerHeight, false); // false = veľkosť plátna na stránke určuje CSS (100 %), nie pevné pixely
   sun.castShadow = QL[l][1];
 }
 const applyQ = () => setQuality(cfg.q === 'auto' ? 2 : +cfg.q);
@@ -2387,7 +2392,7 @@ function noise(e, r) {
 function fire(e, dir, extra = 0) {
   const w = W[e.weapon];
   if (!e.alive || e.reloadEnd || now < e.nextShot) return false;
-  if (e.ammo <= 0) { reload(e); return false; }
+  if (e.ammo <= 0) { if (e !== me || cfg.autoReload) reload(e); return false; } // hráč s vypnutým automatickým prebíjaním nabíja sám
   const isMe = e === me, o = eye(e);
   if (isMe) shotsRow = now - e.lastShot < w.rate * 1.6 ? shotsRow + 1 : 0; // koľký výstrel v dávke
   e.nextShot = now + w.rate * (isMe && has('koleso') ? 0.65 : 1); e.ammo--; e.lastShot = now;
@@ -2405,7 +2410,7 @@ function fire(e, dir, extra = 0) {
     bloom = Math.min(0.045, bloom + rc * 0.25);
     vmKick = 1;
   }
-  if (e.ammo === 0) reload(e);
+  if (e.ammo === 0 && (e !== me || cfg.autoReload)) reload(e);
   send({ t: 'f', id: e.id, w: e.weapon, o: o.map(r2), d: dirs.slice(0, 4) });
   return true;
 }
@@ -2519,7 +2524,8 @@ function fireRpg(e) {
   if (e === me) { vmKick = 2.5; shake = Math.max(shake, 0.25); }
 }
 function selectSlot(i) {
-  if (!me?.alive || me.inVeh || i === me.slot) return;
+  if (!me?.alive || me.inVeh) return;
+  if (i === me.slot) { if (i === 0 && now < pw.guns) cycleGun(); return; }
   me.ammoBy[me.weapon] = me.ammo;
   me.slot = i;
   me.weapon = i === 0 ? me.primary : SLOTS[i];
@@ -2560,7 +2566,7 @@ function limbHit(e, dmg, zone) {
   limbView(e);
 }
 function applyHit(e, dmg, by, head, w, zone) {
-  if (!e.alive || now < e.spawnProt) return;
+  if (!e.alive || now < e.spawnProt || (e === me && now < pw.god)) return; // nesmrteľnosť
   const att = ents.get(by);
   if (e === me && has('morf')) dmg *= 0.4;
   if (e === me && armor) dmg *= 0.6;
@@ -2762,17 +2768,37 @@ function tickPlace() {
   if (t !== placeTxt) { placeTxt = t; el.textContent = t; }
 }
 // taktická mapa: celá mapa zhora (sever hore), ťukneš cieľ a odpáliš
-function openTmap() {
-  if (!me?.alive || state !== 'play' || !SKEYS.some((k) => specs[k] > 0)) return;
-  if (!(specs[tsel] > 0)) tsel = SKEYS.find((k) => specs[k] > 0);
-  tgt = null; toggleBag(false);
+// veľká mapa (ťuk na minimapu alebo kláves M): ťukneš miesto = navigačný bod; šípka v hre ukazuje smer, pri bode zmizne
+let tnav = false, wp = null;
+function openNav() {
+  if (!me?.alive || state !== 'play' || !$('tmap').classList.contains('hidden')) return;
+  tnav = true; toggleBag(false);
   $('tmap').classList.remove('hidden'); document.exitPointerLock?.(); Object.assign(input, { fire: false, fwd: 0, str: 0, ads: false });
   drawTmap();
 }
-function closeTmap() { if ($('tmap').classList.contains('hidden')) return; $('tmap').classList.add('hidden'); if (state === 'play') lockMouse(); }
+function tickWp() {
+  const el = $('navA');
+  if (!wp || !me || state !== 'play') { el.classList.add('hidden'); return; }
+  const dx = wp[0] - me.x, dz = wp[1] - me.z, d = Math.hypot(dx, dz);
+  if (d < 6) { wp = null; el.classList.add('hidden'); pop('📍 SI NA MIESTE'); return; }
+  el.classList.toggle('hidden', !cfg.navArrow);
+  if (!cfg.navArrow) return;
+  const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
+  el.firstElementChild.style.transform = `rotate(${Math.atan2(dx * cy - dz * sy, -dx * sy - dz * cy)}rad)`;
+  el.lastElementChild.textContent = Math.round(d) + ' m';
+}
+function openTmap() {
+  if (!me?.alive || state !== 'play' || !SKEYS.some((k) => specs[k] > 0)) return;
+  if (!(specs[tsel] > 0)) tsel = SKEYS.find((k) => specs[k] > 0);
+  tnav = false; tgt = null; toggleBag(false);
+  $('tmap').classList.remove('hidden'); document.exitPointerLock?.(); Object.assign(input, { fire: false, fwd: 0, str: 0, ads: false });
+  drawTmap();
+}
+function closeTmap() { if ($('tmap').classList.contains('hidden')) return; tnav = false; $('tmap').classList.add('hidden'); if (state === 'play') lockMouse(); }
 function drawTmap() {
   tmapAt = now + 0.3;
-  $('tmapI').innerHTML = SKEYS.filter((k) => specs[k] > 0).map((k) => `<button data-k="${k}" class="${k === tsel ? 'sel' : ''}">${SPEC[k][1]} ${SPEC[k][0]} ×${specs[k]}</button>`).join('');
+  $('tmapS').firstElementChild.textContent = tnav ? '🧭 MAPA' : '🎯 TAKTICKÁ MAPA'; $('tmapGo').textContent = tnav ? 'ZRUŠIŤ BOD' : 'ODPÁLIŤ'; $('tmapX').textContent = tnav ? 'ZAVRIEŤ' : 'ZRUŠIŤ';
+  $('tmapI').innerHTML = tnav ? '' : SKEYS.filter((k) => specs[k] > 0).map((k) => `<button data-k="${k}" class="${k === tsel ? 'sel' : ''}">${SPEC[k][1]} ${SPEC[k][0]} ×${specs[k]}</button>`).join('');
   const c = $('tmapC'), land = innerWidth > innerHeight, S = Math.round(land ? Math.min(innerHeight * 0.9, innerWidth * 0.58) : Math.min(innerWidth * 0.92, innerHeight * 0.58)), dpr = Math.min(2, devicePixelRatio || 1);
   if (c.width !== Math.round(S * dpr)) { c.width = c.height = Math.round(S * dpr); c.style.width = c.style.height = S + 'px'; }
   const g = c.getContext('2d'), H = MAP.half, k = c.width / (2 * H), P = (x, z) => [(x + H) * k, (z + H) * k];
@@ -2793,6 +2819,12 @@ function drawTmap() {
     const [a, b] = P(e.x, e.z); g.beginPath(); g.arc(a, b, (e === me ? 5 : e.zk === 4 ? 6 : 2.4) * dpr, 0, Math.PI * 2); g.fill();
   }
   { const a = (-rotD() * Math.PI) / 180, X = 26 * dpr, Y = 30 * dpr; g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(X - Math.sin(a) * -14 * dpr, Y - Math.cos(a) * -14 * dpr); g.lineTo(X + Math.sin(a) * 16 * dpr, Y - Math.cos(a) * 16 * dpr); g.stroke(); g.font = `bold ${13 * dpr}px sans-serif`; g.textAlign = 'center'; g.fillText('S', X + Math.sin(a) * 25 * dpr, Y - Math.cos(a) * 25 * dpr + 4 * dpr); } // šípka na sever
+  if (wp) { const [a, b] = P(wp[0], wp[1]); g.fillStyle = '#ff3bd0'; g.strokeStyle = '#fff'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(a, b, 7 * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); }
+  if (tnav) {
+    $('tmapT').textContent = wp ? `📍 Bod je ${Math.round(Math.hypot(me.x - wp[0], me.z - wp[1]))} m od teba. Ťukni inde a presunieš ho.` : 'Ťukni na mapu a nastav navigačný bod. Šípka v hre ti ukáže smer.';
+    $('tmapT').classList.remove('warn'); $('tmapGo').disabled = !wp;
+    return;
+  }
   let info = `${SPEC[tsel][1]} ${SPEC[tsel][0]}: ${SPEC[tsel][2]}. Ťukni na mapu, kam to má ísť.`;
   if (tgt) {
     const [a, b] = P(tgt[0], tgt[1]), R = SPEC[tsel][4];
@@ -2810,7 +2842,8 @@ function napDir(p) { const dx = p[0] - me.x, dz = p[1] - me.z, l = Math.hypot(dx
 function useSpec() {
   const k = tsel;
   if (!tgt || !(specs[k] > 0) || !me?.alive) return;
-  specs[k]--; updateSpecBtn(); closeTmap();
+  if (now < pw.drone && DRONES.includes(k)) { if (now < droneCd) return toast('Dron sa nabíja…'); droneCd = now + 4; } else specs[k]--;
+  updateSpecBtn(); closeTmap();
   const p = tgt.map(r2), d = napDir(tgt).map(r2);
   send({ t: 'sx', k, by: me.id, p, d, tm: me.team });
   specFx(k, me.id, p, d, me.team);
@@ -3149,7 +3182,17 @@ function zKind(w) {
 }
 // kde sa zombík zjaví: napoly pôvodné miesta hordy, napoly veľké voľné priestranstvá; vždy ďalej ako 35 m od hráčov
 function zSpot(hs) {
-  const live = hs.filter((e) => e.alive), far = (p) => live.every((e) => Math.hypot(e.x - p[0], e.z - p[1]) > 35);
+  const live = hs.filter((e) => e.alive);
+  if (live.length && Z.field && GRID) { // zombíci sa zjavujú 26–52 m od hráča: mimo dohľadu, kam sa dá dôjsť a ďalej ako 24 m od všetkých
+    for (let t = 0; t < 40; t++) {
+      const h = live[(Math.random() * live.length) | 0], a = Math.random() * Math.PI * 2, r = rnd(26, 52), x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
+      if (Math.abs(x) > MAP.half - 4 || Math.abs(z) > MAP.half - 4 || blockedAt(BOXES, x, z, 0.7)) continue;
+      if (Z.field[Math.floor(x + GRID.half) * GRID.n + Math.floor(z + GRID.half)] >= 65535 || live.some((e) => Math.hypot(e.x - x, e.z - z) < 24)) continue;
+      if (t < 25 && live.some((e) => clearTo({ x, y: 0, z }, e, 1.2))) continue; // najprv hľadá miesto bez priameho dohľadu
+      return [x, z];
+    }
+  }
+  const far = (p) => live.every((e) => Math.hypot(e.x - p[0], e.z - p[1]) > 35);
   if (Z.dirs?.length && Math.random() < 0.8) { // väčšina vlny prichádza z ohlásených strán
     const L = MAP.zdirs[Z.dirs[(Math.random() * Z.dirs.length) | 0]].filter(far);
     if (L.length) return L[(Math.random() * L.length) | 0];
@@ -3565,7 +3608,8 @@ function fxFilter() {
   const s = f.join(' ');
   if (s !== fxStr) canvas.style.filter = fxStr = s;
   const act = IKEYS.filter(has).map((k) => `${ITEMS[k][1]} ${Math.ceil(fx[k] - now)}`).join('  ');
-  setText('fxbar', act);
+  const pwt = [now < pw.god ? `🛡️ ${Math.ceil(pw.god - now)}` : '', now < pw.guns ? `🔫 ${Math.ceil(pw.guns - now)}` : '', now < pw.drone ? `🛸 ${Math.ceil(pw.drone - now)}` : ''].filter(Boolean).join('  ');
+  setText('fxbar', [act, pwt].filter(Boolean).join('  '));
 }
 // zásoby na mape: batohy (vidí a berie si ich každý sám) a zásobovacia debna v základni
 const pickups = [];
@@ -3580,17 +3624,47 @@ function addPickup(x, z, kind, once) {
   return p;
 }
 function clearPickups() { for (const p of pickups) scene.remove(p.m); pickups.length = 0; }
+// bonusy v domoch-úkrytoch (proti horde): let 20 s, nesmrteľnosť 20 s, všetky zbrane 2 min, neobmedzené drony 2 min
+const pw = { god: 0, guns: 0, drone: 0 }, DRONES = ['dron', 'kamikaze', 'jed', 'dgranat'], PWK = ['fly', 'god', 'guns', 'drone'];
+const PWI = { fly: ['Let', '🚀', 0x35d0ff, new THREE.OctahedronGeometry(0.4)], god: ['Nesmrteľnosť', '🛡️', 0xffd23a, new THREE.IcosahedronGeometry(0.38)], guns: ['Všetky zbrane', '🔫', 0xff4d3d, new THREE.BoxGeometry(0.62, 0.3, 0.3)], drone: ['Neobmedzený dron', '🛸', 0x5dff7a, new THREE.TetrahedronGeometry(0.46)] };
+let pwSave = {}, droneCd = 0;
+function addPower(x, z) {
+  const p = addPickup(x, z, 'power', false), k = PWK[(Math.random() * PWK.length) | 0];
+  p.m.geometry = PWI[k][3]; p.m.scale.set(1, 1, 1); p.m.material = new THREE.MeshLambertMaterial({ color: PWI[k][2], emissive: PWI[k][2], emissiveIntensity: 0.55 }); p.pk = k; p.m.position.y = 1;
+  return p;
+}
+function tickPower() {
+  for (const k of ['guns', 'drone']) if (pw[k] && now >= pw[k]) { pw[k] = 0; pop('⏱ ' + PWI[k][0].toUpperCase() + ' SKONČILO'); if (k === 'drone') { for (const d of DRONES) specs[d] = pwSave[d] || 0; updateSpecBtn(); } }
+  if (pw.god && now >= pw.god) { pw.god = 0; pop('⏱ NESMRTEĽNOSŤ SKONČILA'); }
+  if (now < pw.drone) { for (const d of DRONES) if (!(specs[d] > 0)) specs[d] = 1; updateSpecBtn(); }
+}
+function takePower(k) {
+  pop(`${PWI[k][1]} ${PWI[k][0].toUpperCase()}${k === 'fly' || k === 'god' ? ' · 20 s' : ' · 2 min'}`); sfx('ready');
+  if (k === 'fly') fx.jet = now + 20;
+  else if (k === 'god') pw.god = now + 20;
+  else if (k === 'guns') { pw.guns = now + 120; toast('Klávesa 1 / ikona pušky prepína všetky zbrane'); }
+  else { if (!pw.drone) for (const d of DRONES) pwSave[d] = specs[d] || 0; pw.drone = now + 120; toast('🎯 Ťukni na 🎯 a posielaj drony, kedy chceš'); }
+}
+function cycleGun() { // s bonusom „všetky zbrane“ prepína pušku na ďalšiu v zozname
+  const i = (WKEYS.indexOf(me.primary) + 1) % WKEYS.length, k = WKEYS[i];
+  me.ammoBy[me.weapon] = me.ammo; me.primary = me.weapon = k; me.ammo = W[k].mag; me.reloadEnd = 0; me.nextShot = now + 0.3; adsT = 0; input.ads = false;
+  buildVM(k); sfx('reload', 0.5); toast('🔫 ' + W[k].n);
+}
 function makePickups() {
   clearPickups();
+  if (match.mode === 'zombie' && MAP.houses?.length) { for (const [a, c, e, f] of [...MAP.houses].sort(() => Math.random() - 0.5).slice(0, 14)) addPower((a + e) / 2, (c + f) / 2); }
   if (MAP.supply) addPickup(MAP.supply[0], MAP.supply[1], 'supply');
   for (const [x, z] of [...MAP.spawns].sort(() => Math.random() - 0.5).slice(0, 8)) addPickup(x + 1.5, z + 1.5, 'bag');
 }
 function tickPickups(dt) {
+  tickPower();
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i];
     p.m.visible = now >= p.at;
     p.m.rotation.y += dt * (p.kind === 'supply' ? 0 : 2);
+    if (p.kind === 'power') p.m.position.y = 1 + Math.sin(now * 2.5 + p.x) * 0.12;
     if (!p.m.visible || !me?.alive || me.inVeh || me.y > 2.5 || Math.hypot(me.x - p.x, me.z - p.z) > 1.7) continue;
+    if (p.kind === 'power') { takePower(p.pk); p.pk = PWK[(Math.random() * PWK.length) | 0]; p.m.geometry = PWI[p.pk][3]; p.m.material.color.setHex(PWI[p.pk][2]); p.m.material.emissive.setHex(PWI[p.pk][2]); p.at = now + 120; continue; }
     if (p.kind === 'drop') { cash += 250; me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('📦 +250 💰 · GRANÁTY A RAKETY'); }
     else if (p.kind === 'supply') { bag.medkit = Math.max(bag.medkit || 0, 2); bag.morf = Math.max(bag.morf || 0, 1); me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('ZÁSOBY DOPLNENÉ'); }
     else if (p.kind === 'spec') { specs[p.k] = (specs[p.k] || 0) + 1; updateSpecBtn(); pop(`${SPEC[p.k][1]} ${SPEC[p.k][0].toUpperCase()} · ťukni na 🎯`); send({ t: 'crx', id: p.id }); }
@@ -3728,7 +3802,7 @@ function release(ev) {
 }
 document.addEventListener('pointerup', release);
 document.addEventListener('pointercancel', release);
-document.addEventListener('touchmove', (e) => { if (state === 'play') e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (state === 'play' && !e.target.closest?.('.screen, #bag')) e.preventDefault(); }, { passive: false }); // v pauze a batohu sa posúvať dá, inak by sa na nízkom displeji nedalo dôjsť k tlačidlám
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -3741,6 +3815,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyC' || e.code === 'ControlLeft') toggleCrouch();
   if (e.code === 'KeyF') useVehicle();
+  if (e.code === 'KeyM') { if ($('tmap').classList.contains('hidden')) openNav(); else closeTmap(); }
   if (e.code === 'KeyB') toggleBag();
   if (e.code === 'KeyG') ping();
   if (e.code === 'KeyT') { if ($('tmap').classList.contains('hidden')) openTmap(); else closeTmap(); } // taktická mapa
@@ -3964,9 +4039,9 @@ function enterPlay() {
   setControls();
   updateStreakButtons();
   newBag(); makePickups(); toggleBag(false); clearSpec(); clearMines();
-  cash = 0; armor = false; dmgMul = 1; paidWave = 0; xpGain = 0; Object.assign(WM, { w: 0, type: '', done: false }); for (const k in itemCd) delete itemCd[k];
+  cash = 0; armor = false; dmgMul = 1; paidWave = 0; xpGain = 0; Object.assign(WM, { w: 0, type: '', done: false }); Object.assign(pw, { god: 0, guns: 0, drone: 0 }); wp = null; for (const k in itemCd) delete itemCd[k];
   Object.assign(perk, { rel: 1, spd: 1, regen: 0, arm: 1 }); closePerks(); hintHouse = false;
-  if (!localStorage.getItem('svagor_tut')) { localStorage.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); tutAt = performance.now(); paused = role === 'solo'; } // návod pri prvej hre
+  if (!store.getItem('svagor_tut')) { store.setItem('svagor_tut', 1); $('tut').classList.remove('hidden'); tutAt = performance.now(); paused = role === 'solo'; } // návod pri prvej hre
   buildVM(me.weapon);
   lockMouse();
   if (AC) for (const id of voiceFiles.keys()) { // repliky tejto hry sa načítajú vopred, aby hlas neskĺzol za titulkami; ostatné sa uvoľnia (telefón by držal ~40 MB zvuku)
@@ -4000,7 +4075,7 @@ function showEnd() {
   Object.assign(input, { fire: false, ads: false });
   $('death').classList.add('hidden');
   const list = [...ents.values()].filter((e) => !e.isZombie && (!e.reinf || e.kills || e.deaths)).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-  if (match.mode === 'zombie') { const bk = 'svagor_best_' + match.map, old = +localStorage.getItem(bk) || 0; if (first && Z.wave > old) { localStorage.setItem(bk, Z.wave); if (old) pop('🏅 NOVÝ REKORD · vlna ' + Z.wave); } }
+  if (match.mode === 'zombie') { const bk = 'svagor_best_' + match.map, old = +store.getItem(bk) || 0; if (first && Z.wave > old) { store.setItem(bk, Z.wave); if (old) pop('🏅 NOVÝ REKORD · vlna ' + Z.wave); } }
   if (match.mode === 'zombie') $('endT').textContent = Z.won ? `🏆 PREŽILI STE VŠETKÝCH ${WAVES} VĹN!` : `🧟 HORDA VÁS DOSTALA · vlna ${Z.wave}/${WAVES}`;
   else if (match.mode === 'coop') { const [a, b] = teamKills(); $('endT').textContent = a >= b ? `VÍŤAZSTVO ŠVAGROV! ${a}:${b}` : `BOTI VYHRALI ${b}:${a}`; }
   else if (match.mode === 'tdm') { const [a, b] = teamKills(); $('endT').textContent = a === b ? `REMÍZA ${a}:${b}` : `${a > b ? '🔵 MODRÍ' : '🔴 ČERVENÍ'} VYHRALI ${Math.max(a, b)}:${Math.min(a, b)}`; }
@@ -4013,7 +4088,7 @@ function showEnd() {
     const zm = match.mode === 'zombie', win = zm ? Z.won : match.mode === 'coop' || match.mode === 'tdm' ? (([a, b]) => (me?.team === 'A' ? a >= b : b > a))(teamKills()) : list[0] === me;
     addXp((win ? 50 : 10) + (zm ? Z.wave * 10 : 0));
   }
-  $('endS').textContent = `+${xpGain} XP · ⭐ ${RANKS[rankOf(xp)]}` + (match.mode === 'zombie' ? ` · 🏅 rekord: vlna ${localStorage.getItem('svagor_best_' + match.map) || Z.wave}` : '') + (role === 'guest' ? ' · Odvetu spúšťa hostiteľ…' : '');
+  $('endS').textContent = `+${xpGain} XP · ⭐ ${RANKS[rankOf(xp)]}` + (match.mode === 'zombie' ? ` · 🏅 rekord: vlna ${store.getItem('svagor_best_' + match.map) || Z.wave}` : '') + (role === 'guest' ? ' · Odvetu spúšťa hostiteľ…' : '');
   show('end');
 }
 function showPause() {
@@ -4293,6 +4368,7 @@ function drawMini() {
     mctx.fillStyle = 'rgba(214,190,130,.6)';
     for (const [cx, cz, rx, rz] of ISLANDS[MAP.id]) { mctx.beginPath(); mctx.ellipse(cx, cz, rx, rz, 0, 0, Math.PI * 2); mctx.fill(); }
   }
+  if (wp) { mctx.fillStyle = '#ff3bd0'; mctx.beginPath(); mctx.arc(wp[0], wp[1], 9 / sc, 0, Math.PI * 2); mctx.fill(); } // navigačný bod
   mctx.fillStyle = 'rgba(255,255,255,.28)';
   for (const [x, z, w, d] of MINI) if (x < me.x + R && x + w > me.x - R && z < me.z + R && z + d > me.z - R) mctx.fillRect(x, z, w, d);
   for (const o of vehicles.values()) {
@@ -4406,7 +4482,7 @@ function hud(dt) {
   else if (match.mode === 'zombie') setText('timer', (Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : Z.dirs?.length ? 'útok: ' + dirText(Z.dirs).toLowerCase() : 'horda útočí') + missionText());
   else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' || match.mode === 'tdm' ? match.limit * 2 : match.limit} zabití`);
   $('uavon').classList.toggle('hidden', now >= uavUntil);
-  updateMateMarker(); tickPlace();
+  updateMateMarker(); tickPlace(); tickWp();
   if ((miniN = (miniN + 1) % 3) === 0) drawMini(); // minimapa stačí 20× za sekundu
 }
 let miniN = 0;
@@ -4628,9 +4704,12 @@ function update(dt) {
   netTick(dt);
 }
 
+// iPhone (Safari aj Chrome) mení výšku okna, keď sa schová lišta alebo otočí telefón, a nie vždy to ohlási udalosťou resize:
+// veľkosť sa preto berie z plátna samého a kontroluje sa každú snímku (frame), inak by obraz ostal menší než obrazovka
 function resize() {
-  qLevel = -1; applyQ(); // nastaví pixel ratio aj veľkosť
-  camera.aspect = vmCam.aspect = innerWidth / innerHeight;
+  vw = canvas.clientWidth || innerWidth; vh = canvas.clientHeight || innerHeight;
+  const l = qLevel; qLevel = -1; if (l < 0) applyQ(); else setQuality(l); // kvalitu, na ktorú auto zišlo, zmena veľkosti nevracia hore
+  camera.aspect = vmCam.aspect = vw / vh;
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -4639,6 +4718,7 @@ resize();
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
+  if (canvas.clientWidth !== vw || canvas.clientHeight !== vh) resize();
   const dt = Math.min(0.05, (t - last) / 1000);
   autoQuality((t - last) / 1000);
   pollPad(Math.min(0.05, (t - last) / 1000));
@@ -4729,7 +4809,7 @@ function prep() {
   cfg.name = $('name').value.trim().slice(0, 12);
   saveCfg();
   if (TOUCH) {
-    try { document.documentElement.requestFullscreen?.()?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
+    try { const de = document.documentElement; (de.requestFullscreen || de.webkitRequestFullscreen)?.call(de)?.then?.(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {} // iPhone fullscreen nemá: hra beží v okne
   }
 }
 $('bSolo').onclick = () => { prep(); role = 'solo'; startMatch(); };
@@ -4759,36 +4839,50 @@ const applyBtn = () => document.documentElement.style.setProperty('--bs', clamp(
 applyBtn();
 // rozloženie tlačidiel na mobile: v pauze „Presunúť tlačidlá“, tlačidlo sa ťahá prstom; stred sa uloží ako podiel šírky a výšky obrazovky (cfg.pos)
 let layoutOn = false, drag = null;
+const LAYN = { bFire: 'Paľ', bAds: 'Mier', bJump: 'Skok', bCrouch: 'Čup', bRel: 'Nabi', bPause: 'Pauza' };
+let laySel = null;
 function applyPos() {
   for (const el of document.querySelectorAll('#touch .tb')) {
     const p = cfg.pos?.[el.id];
+    el.style.setProperty('--es', clamp(+cfg.bsz?.[el.id] || 1, 0.5, 2)); // vlastná veľkosť prvku 50–200 %
+    el.classList.toggle('gone', !!cfg.bhid?.[el.id]); el.classList.toggle('laysel', el === laySel);
     el.classList.toggle('moved', !!p);
     el.style.left = p ? p[0] * 100 + '%' : ''; el.style.top = p ? p[1] * 100 + '%' : '';
   }
 }
-function layoutOff() { // HOTOVO, pauza (aj po prepnutí aplikácie) alebo koniec hry
+function layUi() { // lišta editora: vybraný prvok (veľkosť, odstrániť) a zoznam odstránených, ktoré sa dajú pridať späť
+  $('laySel').textContent = laySel ? LAYN[laySel.id] || laySel.id : 'Ťukni na prvok';
+  $('laySize').disabled = $('bLayDel').disabled = !laySel; if (laySel) $('laySize').value = +cfg.bsz?.[laySel.id] || 1;
+  $('bLayDel').classList.toggle('hidden', laySel?.id === 'bPause'); // pauzu odstrániť nejde, nedalo by sa vrátiť do menu
+  const gone = Object.keys(cfg.bhid || {}).filter((id) => cfg.bhid[id] && LAYN[id]);
+  $('layAdd').innerHTML = gone.length ? 'Pridať: ' + gone.map((id) => `<button data-add="${id}">+ ${LAYN[id]}</button>`).join('') : '';
+}
+function layoutOff() { // ULOŽIŤ, pauza (aj po prepnutí aplikácie) alebo koniec hry
   if (!layoutOn) return;
-  layoutOn = false; drag = null;
+  layoutOn = false; drag = null; laySel = null; applyPos();
   document.body.classList.remove('layout'); $('layout').classList.add('hidden');
   saveCfg();
 }
 document.addEventListener('pointerdown', (ev) => { // v režime rozloženia dotyk nejde do hry
   if (!layoutOn) return;
   if (state !== 'play') { layoutOff(); return; } // hra medzitým skončila
-  if (ev.target.closest?.('#layout')) return; // HOTOVO a PÔVODNÉ
+  if (ev.target.closest?.('#layout')) return; // lišta editora
   ev.stopImmediatePropagation();
   const el = ev.target.closest?.('#touch .tb');
-  if (el) drag = { el, id: ev.pointerId };
+  if (el) { drag = { el, id: ev.pointerId }; laySel = el; applyPos(); layUi(); }
 }, true);
 document.addEventListener('pointermove', (ev) => {
   if (!drag || ev.pointerId !== drag.id) return;
-  (cfg.pos ||= {})[drag.el.id] = [+clamp(ev.clientX / innerWidth, 0.04, 0.96).toFixed(3), +clamp(ev.clientY / innerHeight, 0.06, 0.94).toFixed(3)];
+  (cfg.pos ||= {})[drag.el.id] = [+clamp(ev.clientX / innerWidth, 0.07, 0.93).toFixed(3), +clamp(ev.clientY / innerHeight, 0.08, 0.92).toFixed(3)]; // ostane na obrazovke a mimo výrezu displeja
   applyPos();
 }, true);
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (ev) => { if (drag?.id === ev.pointerId) drag = null; }, true);
-$('bLayout').onclick = () => { layoutOn = true; drag = null; document.body.classList.add('layout'); $('layout').classList.remove('hidden'); show(null); };
+$('bLayout').onclick = () => { layoutOn = true; drag = null; laySel = null; document.body.classList.add('layout'); $('layout').classList.remove('hidden'); show(null); layUi(); };
+$('laySize').oninput = () => { if (laySel) { (cfg.bsz ||= {})[laySel.id] = +$('laySize').value; applyPos(); } };
+$('bLayDel').onclick = () => { if (laySel && laySel.id !== 'bPause') { (cfg.bhid ||= {})[laySel.id] = true; laySel = null; applyPos(); layUi(); } };
+$('layAdd').onclick = (e) => { const id = e.target.dataset?.add; if (id) { delete cfg.bhid[id]; applyPos(); layUi(); } };
 $('bLayOk').onclick = showPause; // pauza vypne rozloženie a uloží ho
-$('bLayReset').onclick = () => { delete cfg.pos; applyPos(); };
+$('bLayReset').onclick = () => { delete cfg.pos; delete cfg.bsz; delete cfg.bhid; laySel = null; applyPos(); layUi(); };
 applyPos();
 $('bHost').onclick = () => { prep(); hostGame(); };
 // príbeh a denná výzva boli z hry odstránené (kód misií ostáva neaktívny v pribeh.js)
@@ -4812,9 +4906,10 @@ $('bResume').onclick = () => { paused = false; show(null); resumeT = performance
 $('bQuit').onclick = leave;
 // taktická mapa: výber predmetu, ťuk na cieľ, odpálenie
 $('tmapX').onclick = closeTmap;
-$('tmapGo').onclick = useSpec;
+$('tmapGo').onclick = () => { if (tnav) { wp = null; drawTmap(); } else useSpec(); };
+$('mini').addEventListener('pointerdown', (e) => { e.stopPropagation(); openNav(); });
 $('tmapI').onclick = (e) => { const b = e.target.closest('button'); if (b && specs[b.dataset.k] > 0) { tsel = b.dataset.k; tgt = null; drawTmap(); } };
-$('tmapC').onpointerdown = (e) => { const r = $('tmapC').getBoundingClientRect(), H = MAP.half; tgt = [clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1) * H, clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1) * H]; drawTmap(); };
+$('tmapC').onpointerdown = (e) => { const r = $('tmapC').getBoundingClientRect(), H = MAP.half; const q = [clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1) * H, clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1) * H]; if (tnav) wp = q; else tgt = q; drawTmap(); };
 $('bSpec').addEventListener('click', (e) => { if (e.pointerType === 'mouse') openTmap(); }); // dotyk ide cez data-b
 $('bAgain').onclick = () => { // v príbehu: po výhre ďalšia misia, inak tá istá znova
   if (role === 'guest') return;
@@ -4825,7 +4920,7 @@ $('bEndMenu').onclick = leave;
 window.gameReady = true;
 // na ladenie z konzoly prehliadača
 window.__game = {
-  scene, camera, renderer, buy, barrs, mines, applyWeather, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
+  scene, camera, renderer, buy, barrs, mines, pickups, pw, fx, applyWeather, Z, ZK, match, raise, get music() { return music; }, get xp() { return xp; }, get shop() { return { cash, armor, dmgMul }; }, set cash(v) { cash = v; },
   bench(n = 60) { // priemerné ms na snímku podľa časti + počet vykreslení
     const t = {}, tm = (k, f) => { const a = performance.now(); f(); t[k] = (t[k] || 0) + performance.now() - a; };
     for (let i = 0; i < n; i++) {

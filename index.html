@@ -10,6 +10,10 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="manifest" href="manifest.json">
 <title>Call of Švagor</title>
+<script>
+// staré prehliadače bez importmap (Safari < 16.4, Firefox < 108) hru nespustia: ukáž pruh namiesto prázdnej obrazovky
+if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) addEventListener('DOMContentLoaded', function () { document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;left:0;right:0;top:0;z-index:99;padding:8px 12px;background:#b3261e;color:#fff;font:14px system-ui;text-align:center">Ak sa hra nespustí, aktualizuj prehliadač (Safari 16.4+, Chrome 96+, Firefox 108+, Edge 96+).</div>'); });
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -236,12 +240,14 @@ body.horror #pop div.red { color: #c4160f; text-shadow: 0 0 10px #fff, 0 1px 0 #
 #tut .panel { max-height: calc(100% - 4px); overflow-y: auto; }
 #tut #tutX { position: sticky; bottom: 0; }
 #tut ul { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; text-align: left; }
-#touch .tb { transform: scale(var(--bs, 1)); }
+#touch .tb { transform: scale(calc(var(--bs, 1) * var(--es, 1))); }
+#touch .tb.gone { display: none !important; }
+body.layout #touch .tb.laysel { outline: 3px solid #5dff7a; }
 /* presunuté tlačidlo: left/top z nastavení = stred tlačidla */
-#touch .tb.moved { right: auto; bottom: auto; transform: translate(-50%, -50%) scale(var(--bs, 1)); }
+#touch .tb.moved { right: auto; bottom: auto; transform: translate(-50%, -50%) scale(calc(var(--bs, 1) * var(--es, 1))); }
 body.layout #hud { visibility: hidden; }
 body.layout #touch .tb { outline: 2px dashed var(--acc); outline-offset: 3px; }
-#layout { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 9; display: flex; gap: 8px; align-items: center; background: rgba(0,0,0,.8); padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap; }
+#layout { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9; display: flex; flex-wrap: wrap; justify-content: center; max-width: 94vw; color: #fff; gap: 6px 8px; align-items: center; background: rgba(0,0,0,.8); padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap; }
 #layout button { padding: 7px 12px; border-radius: 8px; border: 2px solid var(--acc); background: rgba(255,176,32,.25); font-weight: 900; }
 body:not(.touch) #bLayout { display: none; }
 #fxbar { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-weight: 900; text-shadow: 0 2px 3px #000; white-space: nowrap; }
@@ -289,6 +295,11 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 #toast.on { opacity: 1; }
 @media (max-height: 480px) { #end .panel.narrow { padding: 8px 14px; gap: 4px; } #end h1, #endT { font-size: 20px; margin: 0; } #endTab td, #endTab th { padding: 1px 6px; font-size: 12px; } #endS { font-size: 12px; } #bAgain, #bEndMenu { position: sticky; bottom: 0; padding: 8px; } } /* telefón na šírku: tlačidlá konca hry nesmú zostať pod okrajom */
 #place { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); max-width: 46vw; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; letter-spacing: .02em; text-align: center; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 480px) { #pause .panel.narrow { padding: 8px 14px; gap: 5px; } #pause h2 { order: -3; margin: 0; font-size: 18px; } #bResume { order: -2; padding: 8px; } #bQuit { order: -1; padding: 6px; } } /* telefón na šírku: POKRAČOVAŤ je hneď hore, nastavenia pod ním sa dajú posúvať */
+#layout button:disabled { opacity: .4; } #layout input { width: 90px; vertical-align: middle; } #layout span { font-weight: 600; font-size: 12px; opacity: .85; }
+#mini { pointer-events: auto; cursor: pointer; }
+#navA { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
+#navA i { display: inline-block; font-style: normal; font-size: 20px; color: #ff3bd0; line-height: 1; }
 </style>
 </head>
 <body>
@@ -297,7 +308,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="intro"><h1>LIPANY</h1><p id="introS"></p></div>
 <div id="sub" class="hidden"></div>
 
-<div id="layout" class="hidden">Potiahni tlačidlo prstom <button id="bLayReset">PÔVODNÉ</button><button id="bLayOk">HOTOVO</button></div>
+<div id="layout" class="hidden"><b id="laySel">Ťukni na prvok</b><span>ťahaj = presun</span><label>veľkosť <input type="range" id="laySize" min="0.5" max="2" step="0.1" value="1" disabled></label><button id="bLayDel" disabled>ODSTRÁNIŤ</button><span id="layAdd"></span><button id="bLayReset">PREDVOLENÉ</button><button id="bLayOk">ULOŽIŤ</button></div>
 <div id="touch" class="hidden">
   <div id="stick"><div id="knob"></div></div>
   <div class="tb" id="bFireL" data-b="fire">PAĽ</div>
@@ -317,6 +328,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
   <div id="streaks"><button class="sbtn hidden" id="s0" data-b="s0">UAV</button><button class="sbtn hidden" id="s1" data-b="s1">NÁLET</button></div>
   <div id="top"><div id="sc"></div><div id="timer"></div></div>
   <div id="place"></div>
+  <div id="navA" class="hidden"><i>▲</i><span></span></div>
   <div id="feed"></div>
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="hitm"></div>
@@ -400,6 +412,8 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
       <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
       <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
       <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Automatické prebíjanie</span><input type="checkbox" data-cfg="autoReload">
+      <span>Navigačná šípka</span><input type="checkbox" data-cfg="navArrow">
       <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
       <span>Dabing</span><input type="checkbox" data-cfg="voice">
       <span>Cesty zombíkov</span><input type="checkbox" data-cfg="paths">
@@ -445,12 +459,14 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
       <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
       <span>Dabing</span><input type="checkbox" data-cfg="voice">
       <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Automatické prebíjanie</span><input type="checkbox" data-cfg="autoReload">
+      <span>Navigačná šípka</span><input type="checkbox" data-cfg="navArrow">
       <span>Cesty zombíkov</span><input type="checkbox" data-cfg="paths">
       <span>Všetky zbrane odomknuté</span><input type="checkbox" data-cfg="allGuns">
       <span>Kvalita</span><select data-cfg="q"><option value="auto">Automatická</option><option value="0">Nízka (najrýchlejšia)</option><option value="1">Stredná</option><option value="2">Vysoká</option></select>
     </div>
     <p class="help" id="pauseHelp"></p>
-    <button id="bLayout" class="big">✋ PRESUNÚŤ TLAČIDLÁ</button>
+    <button id="bLayout" class="big">✋ UPRAVIŤ OVLÁDANIE</button>
     <button id="bResume" class="big hot">POKRAČOVAŤ</button>
     <button id="bQuit" class="big">ODÍSŤ DO MENU</button>
   </div>
