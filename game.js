@@ -1,6 +1,7 @@
 // Call of Švagor — hra (Three.js + PeerJS). Mapy, kolízie a cesty botov sú v logic.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMusic } from './hudba.js';
 import { LINES, SPEAKERS } from './pribeh.js';
 import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js';
@@ -925,12 +926,13 @@ function colGeo(geo, hex) { // zafarbí všetky vrcholy geometrie
 }
 // vojak: prilba, vesta, batoh, ruky na zbrani; zombík: holá hlava, ruky pred sebou. Časti sa zlúčia podľa materiálu (málo vykreslení).
 const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3318, fog: false }); // hmla ich neschová: v tme sa blížia len oči
-function makeSoldier(color, zombie) {
+// look = postava z fotky (loadLook): telo, hlava a nohy sú diely AI modelu, ruky so zbraňou ostávajú z kvádrov vo farbe rukávov
+function makeSoldier(color, zombie, look) {
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
   // farby sú vo vrcholoch, takže každá časť tela je jedno vykreslenie; zombíkovi farbu druhu dáva material (zombieLook)
   const material = new THREE.MeshLambertMaterial({ color: zombie ? color : 0xffffff, vertexColors: true });
-  const DARK = 0x2f3329, SKIN = 0xd8a47a, mat = zombie ? 0xffffff : color;
+  const DARK = 0x2f3329, SKIN = 0xd8a47a, mat = zombie ? 0xffffff : look ? look.sleeve : color;
   const dk = zombie ? DARK : new THREE.Color(color).multiplyScalar(0.5).getHex(); // prilba, vesta, batoh
   const legL = new THREE.Group(), legR = new THREE.Group(), head = new THREE.Group(), arms = new THREE.Group(), gun = new THREE.Group();
   let armL, armR; // len zombík má ruky zvlášť
@@ -945,14 +947,24 @@ function makeSoldier(color, zombie) {
   const shins = [];
   for (const L of [legL, legR]) {
     const S = new THREE.Group(); S.position.set(0, -0.43, 0); L.add(S); shins.push(S); // lýtko sa ohýba v kolene
+    if (look) continue;
     box(L, mat, 0.19, 0.46, 0.22, 0, -0.22, 0); box(S, mat, 0.17, 0.36, 0.19, 0, -0.17, 0);
     box(S, DARK, 0.19, 0.12, 0.3, 0, -0.37, -0.04);
     if (!zombie) box(L, DARK, 0.18, 0.1, 0.06, 0, -0.43, -0.1); // chránič kolena
   }
-  box(g, mat, 0.5, 0.2, 0.28, 0, 0.93, 0); box(g, DARK, 0.52, 0.07, 0.3, 0, 1.02, 0); box(g, mat, 0.52, 0.48, 0.28, 0, 1.24, 0);
-  box(g, mat, 0.16, 0.12, 0.2, -0.33, 1.42, 0); box(g, mat, 0.16, 0.12, 0.2, 0.33, 1.42, 0); box(g, SKIN, 0.12, 0.1, 0.12, 0, 1.5, 0);
-  box(head, SKIN, 0.24, 0.26, 0.25, 0, 0, 0);
-  if (zombie) {
+  if (!look) {
+    box(g, mat, 0.5, 0.2, 0.28, 0, 0.93, 0); box(g, DARK, 0.52, 0.07, 0.3, 0, 1.02, 0); box(g, mat, 0.52, 0.48, 0.28, 0, 1.24, 0);
+    box(g, mat, 0.16, 0.12, 0.2, -0.33, 1.42, 0); box(g, mat, 0.16, 0.12, 0.2, 0.33, 1.42, 0); box(g, SKIN, 0.12, 0.1, 0.12, 0, 1.5, 0);
+    box(head, SKIN, 0.24, 0.26, 0.25, 0, 0, 0);
+  }
+  if (look) {
+    limb(arms, mat, [0.26, 0.04, 0], [0.3, -0.2, -0.12], 0.12); limb(arms, mat, [0.3, -0.2, -0.12], [0.08, -0.02, -0.27], 0.1); box(arms, SKIN, 0.08, 0.09, 0.1, 0.07, -0.02, -0.29);
+    limb(arms, mat, [-0.26, 0.04, 0], [-0.27, -0.17, -0.24], 0.12); limb(arms, mat, [-0.27, -0.17, -0.24], [0.03, -0.01, -0.54], 0.1); box(arms, SKIN, 0.08, 0.09, 0.1, 0.04, -0.01, -0.56);
+    for (const [n, p] of [['torso', g], ['head', head], ['legL', legL], ['legR', legR], ['shinL', shins[0]], ['shinR', shins[1]]]) {
+      const m = look.parts[n]?.clone();
+      if (m) { m.castShadow = p !== head; p.add(m); }
+    }
+  } else if (zombie) {
     box(head, DARK, 0.13, 0.04, 0.02, 0, -0.07, -0.13); box(head, DARK, 0.05, 0.04, 0.02, -0.06, 0.04, -0.13); box(head, DARK, 0.05, 0.04, 0.02, 0.06, 0.04, -0.13);
     head.add(new THREE.Mesh(mergeGeometries([-0.06, 0.06].map((x) => new THREE.BoxGeometry(0.056, 0.032, 0.02).translate(x, 0.04, -0.137))), eyeMat)); // oči svietia v tme a hmle
     for (const s of [-1, 1]) { // jedna ruka ovisnutá; každá ruka je zvlášť, aby sa dala ustreliť
@@ -980,7 +992,113 @@ function makeSoldier(color, zombie) {
     mesh.castShadow = p === g || p === legL || p === legR; // tieň vrhá len trup a nohy
     p.add(mesh); geos.forEach((q) => q.dispose());
   }
-  return { g, legL, legR, shins, head, arms, armL, armR, mat: material, gun, gunK: '' };
+  return { g, legL, legR, shins, head, arms, armL, armR, mat: look ? look.mat : material, gun, gunK: '' };
+}
+// postavy z fotiek (tools\postava.py): kto má v mene „kamil“, je Kamil, druhý živý hráč švagor; boti a zombíci ostávajú z kvádrov
+const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
+const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
+function loadLook(f) {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb`).then((gl) => {
+    const parts = {};
+    let map;
+    gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
+    // matný ako zvyšok hry (AI materiál pôsobí ako kov a je tmavý); obojstranný, lebo po odrezaných rukách sú v modeli diery
+    const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+    for (const n in parts) parts[n].material = mat;
+    return { parts, mat, sleeve: SLEEVE[f] };
+  }).catch(() => null)); // verejná verzia modely nemá: ostane vojak z kvádrov
+}
+// postavy pri spawne každej mapy: Kamil a švagor z fotiek + 6 vymyslených žien z kvádrov (jedna je Lenka)
+// F / tlačidlo HOVORIŤ = ďalšia replika, pri reči sa otočí k hráčovi a hýbe rukami a hlavou; majú kolíziu (box v DYN aj RAY), po zásahu sa zapotácajú
+const GIRL_LINES = ['Čo chceš, zlatko? Ja tu len čakám na autobus.', 'Zombíci sem nechodia, boja sa mojej mamy.', 'Titan je horší ako môj bývalý.', 'Švagor tu pozná každého, daj si pozor.', 'Ja som nič nevidela. Nikdy.'];
+const NPC_DEF = [
+  { f: 'kamil', name: 'Kamil', ax: 0.24, lines: ['Čau švagor! Zombíci sú za rohom, ber zbraň.', 'Ja tu len stojím, ty strieľaj.', 'Keď to prežijeme, ideme na pivo.', 'Mier do hlavy, šetri náboje.', 'Ja som Kamil. Ten pravý.'] },
+  { f: 'svagor', name: 'Švagor', ax: 0.235, lines: ['Čo zízaš? Kapucňu nedám dole.', 'Švagor nikdy nespí.', 'Mám plán. Neprezradím ho.', 'Keď príde titan, ja nič, ja muzikant.', 'Bež, ja tu postrážim.'] },
+  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['Ahoj, ja som Lenka. Kamil mi ešte dlhuje.', 'Zombíci neplatia, tých nechcem.', 'Švagor kapucňu nedá dole ani mne.', 'Choď strieľať, budem ti držať palce.', 'Keď vyhráš, pozveš ma na kofolu.'] },
+  { name: 'Jessica', top: 0x8e24aa, skirt: 0xe0e0e0, hair: 0xf1d27a, legs: 0xd8a47a },
+  { name: 'Vanesa', top: 0x151515, skirt: 0xc62828, hair: 0x101010, legs: 0x1a1a1a },
+  { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
+  { name: 'Dajana', top: 0x00acc1, skirt: 0x222222, hair: 0xd84315, legs: 0x2a2226 },
+  { name: 'Sindy', top: 0xfdd835, skirt: 0x6a1b9a, hair: 0xeeeeee, legs: 0xd8a47a },
+];
+function makeGirl(d) { // vymyslený model z kvádrov v štýle vojakov: lodičky, sukňa, top, vlasy; hlava a ruky zvlášť, aby sa hýbali
+  const g = new THREE.Group(), head = new THREE.Group(), armL = new THREE.Group(), armR = new THREE.Group();
+  const SKIN = 0xd8a47a, mat = new THREE.MeshLambertMaterial({ vertexColors: true }), bins = new Map();
+  head.position.set(0, 1.47, 0); armL.position.set(-0.2, 1.36, 0); armR.position.set(0.2, 1.36, 0);
+  g.add(head, armL, armR);
+  const box = (p, c, w, h, dd, x, y, z) => (bins.get(p) || bins.set(p, []).get(p)).push(colGeo(new THREE.BoxGeometry(w, h, dd).translate(x, y, z), c));
+  for (const s of [-1, 1]) {
+    box(g, 0x111111, 0.09, 0.07, 0.18, s * 0.09, 0.06, -0.03); box(g, 0x111111, 0.03, 0.1, 0.03, s * 0.09, 0.05, 0.05); // lodičky s opätkom
+    box(g, d.legs, 0.1, 0.72, 0.11, s * 0.09, 0.46, 0);
+  }
+  box(g, d.skirt, 0.34, 0.3, 0.24, 0, 0.88, 0); box(g, d.top, 0.32, 0.4, 0.2, 0, 1.2, 0); box(g, d.top, 0.28, 0.1, 0.06, 0, 1.25, -0.11);
+  box(g, SKIN, 0.3, 0.06, 0.18, 0, 1.03, 0); box(g, SKIN, 0.08, 0.08, 0.08, 0, 1.43, 0); // brucho a krk
+  box(head, SKIN, 0.2, 0.23, 0.2, 0, 0.12, 0); box(head, 0xb0172a, 0.07, 0.02, 0.01, 0, 0.04, -0.1);
+  for (const s of [-1, 1]) box(head, 0x1a1a1a, 0.04, 0.025, 0.01, s * 0.05, 0.14, -0.1);
+  box(head, d.hair, 0.23, 0.07, 0.23, 0, 0.26, 0.01); box(head, d.hair, 0.23, 0.36, 0.06, 0, 0.07, 0.11); box(head, d.hair, 0.03, 0.26, 0.2, -0.11, 0.12, 0.02); box(head, d.hair, 0.03, 0.26, 0.2, 0.11, 0.12, 0.02);
+  for (const [A, s] of [[armL, -1], [armR, 1]]) {
+    (bins.get(A) || bins.set(A, []).get(A)).push(colGeo(limbGeo([0, 0, 0], [s * 0.05, -0.56, 0.02], 0.075), SKIN));
+    box(A, SKIN, 0.07, 0.09, 0.08, s * 0.05, -0.6, 0.02);
+  }
+  for (const [p, geos] of bins) { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = true; p.add(m); geos.forEach((q) => q.dispose()); }
+  return { m: g, head, armL, armR };
+}
+function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺboch ako v postava.py (krk 1,50, ramená 1,42)
+  const g = new THREE.Group(), j = (n, x, y) => { const p = new THREE.Group(), m = look.parts[n].clone(); p.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; p.add(m); g.add(p); return p; };
+  return { m: g, body: j('body', 0, 0), head: j('head', 0, 1.5), armL: j('armL', -ax, 1.42), armR: j('armR', ax, 1.42) };
+}
+let npcs = [];
+function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn sa vyberá náhodne)
+  for (const n of npcs) n.m.removeFromParent();
+  npcs = [];
+  const grp = mapGroup;
+  const put = (d, i, v) => {
+    if (mapGroup !== grp || npcs.some((n) => n.name === d.name)) return; // medzitým sa načítala iná mapa
+    for (const r of [3, 4.5, 6, 8, 10]) for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2 + i * 0.8, x = h[0] + Math.cos(a) * r, z = h[1] + Math.sin(a) * r;
+      if (!bodyFree(BOXES, x, 0.05, z, 0.5) || npcs.some((n) => Math.hypot(n.x - x, n.z - z) < 1.3)) continue;
+      v.m.rotation.order = 'YXZ'; v.m.position.set(x, 0, z); v.m.rotation.y = Math.atan2(x - h[0], z - h[1]); // tvárou k miestu spawnu (dopredu = -z)
+      grp.add(v.m);
+      const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
+      n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
+      npcs.push(n);
+      return;
+    }
+  };
+  NPC_DEF.forEach((d, i) => (d.f ? loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax))) : put(d, i, makeGirl(d))));
+}
+function animNpcs(dt) {
+  for (const n of npcs) {
+    const t = now + n.ph, talk = now < n.talk, k = Math.min(1, dt * 6), hit = Math.max(0, n.hitT + 0.5 - now);
+    if (talk && me) { const d = Math.atan2(n.x - me.x, n.z - me.z) - n.m.rotation.y; n.m.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k; }
+    n.m.rotation.x = Math.sin(hit * 12) * hit * 0.5; // zásah: zapotáca sa
+    n.head.rotation.x += ((talk ? Math.sin(t * 7) * 0.12 : 0) - n.head.rotation.x) * k;
+    n.head.rotation.y += ((talk ? Math.sin(t * 2.3) * 0.3 : Math.sin(t * 0.5) * 0.15) - n.head.rotation.y) * k;
+    n.armR.rotation.x += ((talk ? -0.5 + Math.sin(t * 5) * 0.45 : 0) - n.armR.rotation.x) * k;
+    n.armL.rotation.x += ((talk ? -0.15 + Math.sin(t * 4 + 1) * 0.3 : 0) - n.armL.rotation.x) * k;
+    n.armR.rotation.z += ((talk ? 0.15 + Math.sin(t * 3) * 0.15 : 0) - n.armR.rotation.z) * k;
+  }
+}
+function npcHit(n) {
+  n.hitT = now;
+  if (now - n.ouchT > 1.5) { n.ouchT = now; toast(`💬 ${n.name}: Au! Na mňa nestrieľaj!`); }
+}
+const nearNpc = () => {
+  if (!me?.alive || me.inVeh) return null;
+  let best = null, bd = 2.5;
+  for (const n of npcs) { const d = Math.hypot(n.x - me.x, n.z - me.z); if (d < bd) { bd = d; best = n; } }
+  return best;
+};
+function talkNpc(n) { n.talk = now + 2.6; toast(`💬 ${n.name}: ${n.lines[n.n++ % n.lines.length]}`); }
+function dress(e) {
+  const f = lookFile(e);
+  if (f) loadLook(f).then((look) => {
+    if (!look || ents.get(e.id) !== e) return;
+    scene.remove(e.view.g);
+    e.view = makeSoldier(e.color, false, look);
+    e.view.g.add(e.tag);
+    scene.add(e.view.g);
+  });
 }
 function makeTag(name) {
   const c = document.createElement('canvas');
@@ -1014,6 +1132,7 @@ function addEnt(d) {
   e.view.g.add(e.tag);
   scene.add(e.view.g);
   ents.set(e.id, e);
+  dress(e);
   return e;
 }
 function removeEnt(id) {
@@ -1226,7 +1345,7 @@ function useVehicle() {
   if (me.inVeh) { exitVehicle(); return; }
   if (me.ride) { const rv = vehicles.get(me.ride); if (rv) setRide(rv, me.id, false); else me.ride = null; return; }
   const v = nearVehicle();
-  if (!v) { repairNear(); return; }
+  if (!v) { const n = nearNpc(); if (n) talkNpc(n); else repairNear(); return; }
   if (role === 'guest') send({ t: 'enter', v: v.id }); else tryEnter(v, me.id);
 }
 function exitSpot(v) { // kde vystúpi hráč aj bot
@@ -2456,6 +2575,7 @@ function tickBullets(dt) {
       } else if (h.veh) { if (b.by === me?.id) hitMark(false, false); hitVeh(h.veh, dmg, b.by, b.wk, false); burst(h.point, 0xffe08a, 3, 3, 0.07, 0.2, 9, 0, true); dead = true; }
       else {
         const box = h.box || rayHit(o, d, RAY, left).b, kind = box?.k, p = [o[0] + d[0] * h.t, o[1] + d[1] * h.t, o[2] + d[2] * h.t];
+        if (box?.npc) { burst(p, 0x8a1010, 6, 3, 0.08, 0.35, 9); npcHit(box.npc); dead = true; break; }
         burst(p, IMPACT[kind] || 0xb8b0a0, 5, 3, 0.08, 0.35, 9, 0, IMPACT[kind] === 0xffe08a);
         burst(p, 0x9a948a, 2, 0.5, 0.18, 0.55, -0.5, 0.7); // obláčik prachu
         if (box && !canBreak(box) && !PEN[kind]) decal('hole', p, boxNormal(box, p), 0.16); // diera ostane v stene (nie v lístí, plechu či debne)
@@ -3995,6 +4115,7 @@ async function startMatch() {
   RNAMES.forEach((nm, i) => addEnt({ id: 'r' + i, name: 'Vojak ' + nm + ' 🪖', team: me.team, color: 0x55703a, isBot: true, reinf: true, respawnAt: Infinity })); // posily z debny (čakajú mŕtve)
   if (match.mode === 'gun') for (const e of ents.values()) e.weapon = GG[0];
   for (const e of ents.values()) if (e.id !== 'g' && !e.isZombie && !e.reinf) spawn(e);
+  placeNpcs([me.x, me.z]);
   timeLeft = MAP.half > 300 ? MATCH_TIME * 2 : MATCH_TIME; // na obrovskej mape dlhší zápas
   sendStart();
   enterPlay();
@@ -4021,6 +4142,7 @@ async function onStart(m) {
   for (const [id, d, alive, rd] of m.veh || []) { const v = vehicles.get(id); if (!v) continue; v.alive = !!alive; if (d) onDriver(v, d); for (const r of Array.isArray(rd) ? rd : []) if (typeof r === 'string') onRide(v, r, true); }
   me.weapon = myGun(); me.lk = cfg.launcher; me.gk = cfg.nade;
   spawn(me);
+  placeNpcs([me.x, me.z]);
   timeLeft = m.tl;
   enterPlay();
 }
@@ -4462,7 +4584,9 @@ function hud(dt) {
     dd.style.transform = `rotate(${Math.atan2(dx * cy - dz * sy, -dx * sy - dz * cy)}rad)`;
   }
   const near = me.alive && state === 'play' && !v && !me.ride ? nearVehicle() : null, bu = $('bUse');
-  bu.classList.toggle('hidden', !v && !near && !me.ride);
+  const npc = !near && !v && !me.ride && state === 'play' ? nearNpc() : null;
+  bu.classList.toggle('hidden', !v && !near && !me.ride && !npc);
+  if (npc) setText('bUse', (TOUCH ? '' : '[F] ') + 'HOVORIŤ · ' + npc.name);
   if (v || near || me.ride) setText('bUse', (TOUCH ? '' : '[F] ') + (v || me.ride ? 'VYSTÚPIŤ' : (near.driver ? 'SPOLUJAZDEC · ' : 'NASTÚPIŤ · ') + VT[near.type].n));
   else if (match.mode === 'zombie') {
     if (Z.brk > 0 && Z.wave > paidWave) { paidWave = Z.wave; cash += 100; pop('+100 💰 ZA VLNU'); offerPerks(); } // prestávka = výplata a výber výhody
@@ -4660,6 +4784,7 @@ function update(dt) {
   const dyn = [];
   const cover = barrs.map((b) => b.box); // čo zastaví aj guľky: barikády a vraky
   for (const v of vehicles.values()) if (v.alive && v.y < 4) dyn.push(vehBox(v)); else if (isWreck(v)) cover.push(vehBox(v));
+  for (const n of npcs) cover.push(n.box); // postavy pri spawne: neprejdeš cez ne, guľka sa zastaví
   dyn.push(...cover);
   DYN = dyn.length ? withExtra(BOXES, dyn) : BOXES; // vozidlá sú prekážky pre vojakov
   RAY = cover.length ? withExtra(BOXES, cover) : BOXES;
@@ -4726,6 +4851,7 @@ function frame(t) {
   if (!paused) now += dt;
   update(dt);
   animEnts(dt);
+  animNpcs(dt);
   animVehicles(dt);
   if (!paused) tickAirFx(dt);
   updateCamera(dt);
@@ -4838,7 +4964,7 @@ $('tutT').innerHTML = (TOUCH
 const applyBtn = () => document.documentElement.style.setProperty('--bs', clamp(+cfg.btn || 1, 0.7, 1.5));
 applyBtn();
 // rozloženie tlačidiel na mobile: v pauze „Presunúť tlačidlá“, tlačidlo sa ťahá prstom; stred sa uloží ako podiel šírky a výšky obrazovky (cfg.pos)
-let layoutOn = false, drag = null;
+let layoutOn = false, drag = null, layMenu = false; // layMenu = editor otvorený z NASTAVENÍ v menu (mimo hry)
 const LAYN = { bFire: 'Paľ', bAds: 'Mier', bJump: 'Skok', bCrouch: 'Čup', bRel: 'Nabi', bPause: 'Pauza' };
 let laySel = null;
 function applyPos() {
@@ -4862,10 +4988,11 @@ function layoutOff() { // ULOŽIŤ, pauza (aj po prepnutí aplikácie) alebo kon
   layoutOn = false; drag = null; laySel = null; applyPos();
   document.body.classList.remove('layout'); $('layout').classList.add('hidden');
   saveCfg();
+  if (layMenu) { layMenu = false; $('touch').classList.add('hidden'); show('settings'); }
 }
 document.addEventListener('pointerdown', (ev) => { // v režime rozloženia dotyk nejde do hry
   if (!layoutOn) return;
-  if (state !== 'play') { layoutOff(); return; } // hra medzitým skončila
+  if (state !== 'play' && !layMenu) { layoutOff(); return; } // hra medzitým skončila
   if (ev.target.closest?.('#layout')) return; // lišta editora
   ev.stopImmediatePropagation();
   const el = ev.target.closest?.('#touch .tb');
@@ -4878,6 +5005,7 @@ document.addEventListener('pointermove', (ev) => {
 }, true);
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (ev) => { if (drag?.id === ev.pointerId) drag = null; }, true);
 $('bLayout').onclick = () => { layoutOn = true; drag = null; laySel = null; document.body.classList.add('layout'); $('layout').classList.remove('hidden'); show(null); layUi(); };
+$('bLayoutM').onclick = () => { layMenu = true; $('touch').classList.remove('hidden'); $('bLayout').onclick(); }; // z menu: ukáže dotykové tlačidlá nad menu, ULOŽIŤ vráti do nastavení
 $('laySize').oninput = () => { if (laySel) { (cfg.bsz ||= {})[laySel.id] = +$('laySize').value; applyPos(); } };
 $('bLayDel').onclick = () => { if (laySel && laySel.id !== 'bPause') { (cfg.bhid ||= {})[laySel.id] = true; laySel = null; applyPos(); layUi(); } };
 $('layAdd').onclick = (e) => { const id = e.target.dataset?.add; if (id) { delete cfg.bhid[id]; applyPos(); layUi(); } };
@@ -4933,7 +5061,7 @@ window.__game = {
     for (const k in t) t[k] = +(t[k] / n).toFixed(2);
     return { ms: t, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q: qLevel };
   },
-  ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
+  get npcs() { return npcs; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
   get code() { return roomCode; }, get grid() { return GRID; }, get zPaths() { return zPaths; }, get specs() { return specs; }, pollPad, updateMateMarker, dropCrate, openTmap, hitEnt, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };

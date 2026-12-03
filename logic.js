@@ -46,13 +46,14 @@ function freeSpots(boxes, half, n, rand, avoid) {
 export const MAPS = {
   // hidden = mapa ostáva v kóde (testy logiky), ale v menu sa neponúka
   sklad: { hidden: true, name: 'Sklad', info: 'malá · len pechota', half: 35, sky: 0xa9c9e2, fog: [45, 130] },
-  mesto: { name: 'Mestečko', info: 'veľká · autá, tanky, vrtuľníky', half: 80, sky: 0xb8d4ea, fog: [70, 280] },
+  mesto: { hidden: true, name: 'Mestečko', info: 'veľká · autá, tanky, vrtuľníky', half: 80, sky: 0xb8d4ea, fog: [70, 280] },
   pristav: { hidden: true, name: 'Prístav', info: 'veľká · kontajnery, žeriavy, vrtuľníky', half: 90, sky: 0x9fb8cc, fog: [60, 260] },
   zakladna: { hidden: true, name: 'Púštna základňa', info: 'obrovská · tanky, vrtuľníky, stíhačky', half: 120, sky: 0xe6d3ad, fog: [100, 450] },
   karibik: { name: 'Karibik – Ostrovy', short: 'Karibik', info: 'najväčšia · 2 letiská, stíhačky, lietadlá, bombardéry, vrtuľníky', half: 420, sky: 0x8ecae6, fog: [160, 720] },
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
   sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
   komenskeho: { name: 'Lipany – Zombie', short: 'Lipany', info: 'celé mesto Lipany · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+  topolcany: { name: 'Topoľčany – Zombie', short: 'Topoľčany', info: 'Gogoľova a okolie · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true },
 };
 
 function sklad() {
@@ -211,6 +212,7 @@ function bldBoxes(poly, h, k, out) {
 // malé domy na sídlisku sú úkryty: steny s dverami a oknami, strop, podlaha; vyššie poschodie je plné
 const HC = [0xf0e2b6, 0xe9c9a0, 0xd9e2c4, 0xf2d7c9, 0xcfdbe6, 0xf3efe3, 0xe6b98a]; // rovnaké farby ako vykreslené domy (HOUSE_COL)
 function isHome(g, baseId) {
+  if (g.enter) return true; // už je to úkryt (houseBoxes mu zarovnal obrys, ten by pri ďalšom zostavení mapy mohol vypadnúť z limitov)
   if (g.kind !== 'other' || g.id === baseId || g.poly.length > 5) return false;
   const [x0, z0, x1, z1] = bbox(g.poly), w = x1 - x0, d = z1 - z0, a = polyArea(g.poly);
   return a >= 14 && a <= 200 && Math.min(w, d) >= 3.4 && Math.max(w, d) <= 30 && a >= 0.88 * w * d; // takmer obdĺžnik zarovnaný s osami

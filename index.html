@@ -249,7 +249,7 @@ body.layout #hud { visibility: hidden; }
 body.layout #touch .tb { outline: 2px dashed var(--acc); outline-offset: 3px; }
 #layout { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9; display: flex; flex-wrap: wrap; justify-content: center; max-width: 94vw; color: #fff; gap: 6px 8px; align-items: center; background: rgba(0,0,0,.8); padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap; }
 #layout button { padding: 7px 12px; border-radius: 8px; border: 2px solid var(--acc); background: rgba(255,176,32,.25); font-weight: 900; }
-body:not(.touch) #bLayout { display: none; }
+body:not(.touch) #bLayout, body:not(.touch) #bLayoutM { display: none; }
 #fxbar { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-weight: 900; text-shadow: 0 2px 3px #000; white-space: nowrap; }
 #bag { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
 #bagGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
@@ -424,6 +424,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
     </div>
     <p class="help" id="padInfo"></p>
     <p class="help" id="helpText"></p>
+    <button id="bLayoutM" class="big">✋ UPRAVIŤ OVLÁDANIE</button>
     <button id="bSetBack" class="big hot">HOTOVO</button>
   </div>
 </div>
