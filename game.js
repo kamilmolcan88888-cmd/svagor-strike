@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js';
-import { LINES, SPEAKERS } from './pribeh.js';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js';
+import { createMusic } from './hudba.js?v=2612032155';
+import { LINES, SPEAKERS } from './pribeh.js?v=2612032155';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612032155';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -516,7 +516,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612032155`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -998,7 +998,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612032155`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1047,28 +1047,35 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
   const g = new THREE.Group(), j = (n, x, y) => { const p = new THREE.Group(), m = look.parts[n].clone(); p.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; p.add(m); g.add(p); return p; };
   return { m: g, body: j('body', 0, 0), head: j('head', 0, 1.5), armL: j('armL', -ax, 1.42), armR: j('armR', ax, 1.42) };
 }
-let npcs = [];
+let npcs = [], npcAt = null;
 function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn sa vyberá náhodne)
   for (const n of npcs) n.m.removeFromParent();
   npcs = [];
   const grp = mapGroup;
-  const put = (d, i, v) => {
-    if (mapGroup !== grp || npcs.some((n) => n.name === d.name)) return; // medzitým sa načítala iná mapa
-    for (const r of [3, 4.5, 6, 8, 10]) for (let k = 0; k < 16; k++) {
+  // miesta sa vyberú hneď a v pevnom poradí (nie až keď sa načíta model), aby obaja hráči mali postavy na tom istom mieste
+  const spots = [];
+  NPC_DEF.forEach((d, i) => {
+    spots[i] = null;
+    for (const r of [3, 4.5, 6, 8, 10]) for (let k = 0; k < 16 && !spots[i]; k++) {
       const a = (k / 16) * Math.PI * 2 + i * 0.8, x = h[0] + Math.cos(a) * r, z = h[1] + Math.sin(a) * r;
-      if (!bodyFree(BOXES, x, 0.05, z, 0.5) || npcs.some((n) => Math.hypot(n.x - x, n.z - z) < 1.3)) continue;
-      v.m.rotation.order = 'YXZ'; v.m.position.set(x, 0, z); v.m.rotation.y = Math.atan2(x - h[0], z - h[1]); // tvárou k miestu spawnu (dopredu = -z)
-      grp.add(v.m);
-      const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
-      n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
-      npcs.push(n);
-      return;
+      if (bodyFree(BOXES, x, 0.05, z, 0.5) && !spots.some((q) => q && Math.hypot(q[0] - x, q[1] - z) < 1.3)) spots[i] = [x, z];
     }
+  });
+  const put = (d, i, v) => {
+    if (mapGroup !== grp || !spots[i] || npcs.some((n) => n.name === d.name)) return; // medzitým sa načítala iná mapa
+    const [x, z] = spots[i];
+    v.m.rotation.order = 'YXZ'; v.m.position.set(x, 0, z); v.m.rotation.y = Math.atan2(x - h[0], z - h[1]); // tvárou k miestu spawnu (dopredu = -z)
+    grp.add(v.m);
+    const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
+    n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
+    npcs.push(n);
   };
   NPC_DEF.forEach((d, i) => (d.f ? loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax))) : put(d, i, makeGirl(d))));
 }
 function animNpcs(dt) {
   for (const n of npcs) {
+    n.m.visible = !me || Math.hypot(n.x - me.x, n.z - me.z) < 80; // ďaleko sa nekreslia (šetrí telefón)
+    if (!n.m.visible) continue;
     const t = now + n.ph, talk = now < n.talk, k = Math.min(1, dt * 6), hit = Math.max(0, n.hitT + 0.5 - now);
     if (talk && me) { const d = Math.atan2(n.x - me.x, n.z - me.z) - n.m.rotation.y; n.m.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k; }
     n.m.rotation.x = Math.sin(hit * 12) * hit * 0.5; // zásah: zapotáca sa
@@ -2914,7 +2921,7 @@ function openTmap() {
   $('tmap').classList.remove('hidden'); document.exitPointerLock?.(); Object.assign(input, { fire: false, fwd: 0, str: 0, ads: false });
   drawTmap();
 }
-function closeTmap() { if ($('tmap').classList.contains('hidden')) return; tnav = false; $('tmap').classList.add('hidden'); if (state === 'play') lockMouse(); }
+function closeTmap() { if ($('tmap').classList.contains('hidden')) return; tnav = false; $('tmap').classList.add('hidden'); if (state === 'play') { resumeT = performance.now(); lockMouse(); } } // ak sa myš nezamkne, hrá sa bez zámku (nie pauza)
 function drawTmap() {
   tmapAt = now + 0.3;
   $('tmapS').firstElementChild.textContent = tnav ? '🧭 MAPA' : '🎯 TAKTICKÁ MAPA'; $('tmapGo').textContent = tnav ? 'ZRUŠIŤ BOD' : 'ODPÁLIŤ'; $('tmapX').textContent = tnav ? 'ZAVRIEŤ' : 'ZRUŠIŤ';
@@ -3962,10 +3969,10 @@ addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if 
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas || (noLock && state === 'play' && !paused && !bagOpen)) look(e.movementX, e.movementY, 0.0022); });
 // niektoré prehliadače (okno v aplikácii, vložená stránka) myš nezamknú ani po kliknutí: vtedy sa hrá bez zámku, inak by sa pauza vracala dookola
 let noLock = false, resumeT = -1e9;
-document.addEventListener('pointerlockchange', () => { if (!TOUCH && !noLock && document.pointerLockElement !== canvas && state === 'play' && !bagOpen) showPause(); });
+document.addEventListener('pointerlockchange', () => { if (!TOUCH && !noLock && document.pointerLockElement !== canvas && state === 'play' && !bagOpen && $('tmap').classList.contains('hidden')) showPause(); }); // otvorená mapa myš uvoľňuje zámerne, pauza cez ňu nepatrí
 document.addEventListener('pointerlockerror', () => {
   if (performance.now() - resumeT < 1500) { noLock = true; toast('Myš sa tu nedá zamknúť: mier pohybom myši, Esc = pauza'); } // zlyhalo aj po kliknutí
-  else if (state === 'play') showPause(); // napr. po načítaní mapy bez kliknutia: stačí kliknúť POKRAČOVAŤ
+  else if (state === 'play' && $('tmap').classList.contains('hidden')) showPause(); // napr. po načítaní mapy bez kliknutia: stačí kliknúť POKRAČOVAŤ
 });
 function lockMouse() { if (!TOUCH && !noLock) canvas.requestPointerLock?.()?.catch?.(() => {}); }
 document.addEventListener('visibilitychange', () => {
@@ -4115,14 +4122,14 @@ async function startMatch() {
   RNAMES.forEach((nm, i) => addEnt({ id: 'r' + i, name: 'Vojak ' + nm + ' 🪖', team: me.team, color: 0x55703a, isBot: true, reinf: true, respawnAt: Infinity })); // posily z debny (čakajú mŕtve)
   if (match.mode === 'gun') for (const e of ents.values()) e.weapon = GG[0];
   for (const e of ents.values()) if (e.id !== 'g' && !e.isZombie && !e.reinf) spawn(e);
-  placeNpcs([me.x, me.z]);
+  npcAt = [r2(me.x), r2(me.z)]; placeNpcs(npcAt);
   timeLeft = MAP.half > 300 ? MATCH_TIME * 2 : MATCH_TIME; // na obrovskej mape dlhší zápas
   sendStart();
   enterPlay();
 }
 function sendStart() {
   if (role === 'host' && ents.has('g')) {
-    send({ t: 'start', match: { ...match }, tl: Math.round(timeLeft), ents: [...ents.values()].map(desc), veh: [...vehicles.values()].map((v) => [v.id, v.driver, v.alive ? 1 : 0, riders(v).map((r) => r.id)]), bar: barrs.map((b) => [b.id, [...b.box.min, ...b.box.max]]), brk: touched.filter((b) => b.o && !b.cut).map((b) => BOXES.indexOf(b)), cv: carves });
+    send({ t: 'start', np: npcAt, match: { ...match }, tl: Math.round(timeLeft), ents: [...ents.values()].map(desc), veh: [...vehicles.values()].map((v) => [v.id, v.driver, v.alive ? 1 : 0, riders(v).map((r) => r.id)]), bar: barrs.map((b) => [b.id, [...b.box.min, ...b.box.max]]), brk: touched.filter((b) => b.o && !b.cut).map((b) => BOXES.indexOf(b)), cv: carves });
   }
 }
 async function onStart(m) {
@@ -4142,7 +4149,7 @@ async function onStart(m) {
   for (const [id, d, alive, rd] of m.veh || []) { const v = vehicles.get(id); if (!v) continue; v.alive = !!alive; if (d) onDriver(v, d); for (const r of Array.isArray(rd) ? rd : []) if (typeof r === 'string') onRide(v, r, true); }
   me.weapon = myGun(); me.lk = cfg.launcher; me.gk = cfg.nade;
   spawn(me);
-  placeNpcs([me.x, me.z]);
+  placeNpcs(Array.isArray(m.np) && m.np.length === 2 && m.np.every(Number.isFinite) ? m.np : [me.x, me.z]); // postavy stoja tam, kde ich má hostiteľ
   timeLeft = m.tl;
   enterPlay();
 }

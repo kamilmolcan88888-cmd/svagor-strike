@@ -53,6 +53,7 @@ export const MAPS = {
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
   sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
   komenskeho: { name: 'Lipany – Zombie', short: 'Lipany', info: 'celé mesto Lipany · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
+  kuzmice: { name: 'Kuzmice – Zombie', short: 'Kuzmice', info: 'celá dedina, základňa na Karlove · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true, village: true },
   topolcany: { name: 'Topoľčany – Zombie', short: 'Topoľčany', info: 'Gogoľova a okolie · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true },
 };
 
@@ -275,9 +276,10 @@ function horrorProps(J, base, b, vehicles, segs) {
     }
   }
   const road = segs.filter((s) => s[2] >= 5);
-  for (let i = 0, n = 0; i < 500 && n < 6 && road.length; i++) {
+  let n = 0;
+  for (const far of [130, 300]) for (let i = 0; i < 500 && n < (far > 130 ? 3 : 6) && road.length; i++) { // dedina má pri základni málo ciest: druhé kolo hľadá vraky ďalej, kým nie sú aspoň tri
     const [p, q] = road[Math.floor(r() * road.length)], t = r(), x = Math.round((p[0] + (q[0] - p[0]) * t) * 100) / 100, z = Math.round((p[1] + (q[1] - p[1]) * t) * 100) / 100, d = Math.hypot(x - bc[0], z - bc[1]);
-    if (d < 25 || d > 130 || out.some((o) => o.t === 'wreck' && Math.hypot(o.x - x, o.z - z) < 22) || !free(x, z, 2.6)) continue;
+    if (d < 25 || d > far || out.some((o) => o.t === 'wreck' && Math.hypot(o.x - x, o.z - z) < 22) || !free(x, z, 2.6)) continue;
     const yaw = Math.atan2(-(q[0] - p[0]), -(q[1] - p[1])) + (r() - 0.5) * 0.8 + (r() < 0.3 ? Math.PI / 2 : 0); // pozdĺž cesty, občas zabočené naprieč
     const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)), hx = c * 0.95 + s * 2.1, hz = s * 0.95 + c * 2.1;
     b.push({ ...B(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'wreck'), hide: 1 });
