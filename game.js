@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612041232';
-import { LINES, SPEAKERS } from './pribeh.js?v=2612041232';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041232';
+import { createMusic } from './hudba.js?v=2612041751';
+import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041751';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041751';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -517,7 +517,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041232`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041751`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -999,7 +999,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041232`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041751`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1011,11 +1011,11 @@ function loadLook(f) {
 }
 // postavy pri spawne každej mapy: Kamil a švagor z fotiek + 6 vymyslených žien z kvádrov (jedna je Lenka)
 // F / tlačidlo HOVORIŤ = ďalšia replika, pri reči sa otočí k hráčovi a hýbe rukami a hlavou; majú kolíziu (box v DYN aj RAY), po zásahu sa zapotácajú
-const GIRL_LINES = ['Čo chceš, zlatko? Ja tu len čakám na autobus.', 'Zombíci sem nechodia, boja sa mojej mamy.', 'Titan je horší ako môj bývalý.', 'Palo tu pozná každého, daj si pozor.', 'Ja som nič nevidela. Nikdy.'];
-const NPC_DEF = [ // say = pevný rozhovor [kto, čo]; „A?“ a „U?“ je interný vtip; postavy sa volajú Marko (ruky vbok) a Palo (kapucňa)
-  { f: 'kamil', name: 'Marko', ax: 0.24, say: [['Ty', 'Ako sa máš?'], ['Marko', 'Brutal.']], lines: ['Čau švagor! Zombíci sú za rohom, ber zbraň.', 'Ja tu len stojím, ty strieľaj.', 'Keď to prežijeme, ideme na pivo.', 'Mier do hlavy, šetri náboje.', 'Ja som Marko. Ten pravý.'] },
-  { f: 'svagor', name: 'Palo', ax: 0.235, say: [['Palo', 'A?'], ['Ty', 'U?']], lines: ['Čo zízaš? Kapucňu nedám dole.', 'Palo nikdy nespí.', 'Mám plán. Neprezradím ho.', 'Keď príde titan, ja nič, ja muzikant.', 'Bež, ja tu postrážim.'] },
-  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['Ahoj, ja som Lenka. Marko mi ešte dlhuje.', 'Zombíci neplatia, tých nechcem.', 'Palo kapucňu nedá dole ani mne.', 'Choď strieľať, budem ti držať palce.', 'Keď vyhráš, pozveš ma na kofolu.'] },
+const GIRL_LINES = ['n_zena1', 'n_zena2', 'n_zena3', 'n_zena4', 'n_zena5']; // texty a hlasy replík: NPC_TALK v pribeh.js
+const NPC_DEF = [ // say = pevný rozhovor (replika a odpoveď); postavy sa volajú Marko (ruky vbok) a Palo (kapucňa)
+  { f: 'kamil', name: 'Marko', ax: 0.24, say: ['n_ty1', 'n_marko1'] },
+  { f: 'svagor', name: 'Palo', ax: 0.235, say: ['n_palo1', 'n_ty2'] },
+  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['n_lenka1', 'n_lenka2', 'n_lenka3', 'n_lenka4', 'n_lenka5'] },
   { name: 'Jessica', top: 0x8e24aa, skirt: 0xe0e0e0, hair: 0xf1d27a, legs: 0xd8a47a },
   { name: 'Vanesa', top: 0x151515, skirt: 0xc62828, hair: 0x101010, legs: 0x1a1a1a },
   { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
@@ -1051,7 +1051,7 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
 // postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
 const RIGS = {};
 function loadRig(f) {
-  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041232`).then((gl) => {
+  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041751`).then((gl) => {
     gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
     const mixer = new THREE.AnimationMixer(gl.scene), act = {};
     for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
@@ -1062,7 +1062,7 @@ function loadRig(f) {
 let npcs = [], npcAt = null;
 function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn sa vyberá náhodne)
   for (const n of npcs) n.m.removeFromParent();
-  npcs = [];
+  npcs = []; boom?.m.removeFromParent(); boom = null;
   const grp = mapGroup;
   // miesta sa vyberú hneď a v pevnom poradí (nie až keď sa načíta model), aby obaja hráči mali postavy na tom istom mieste
   const spots = [];
@@ -1081,6 +1081,11 @@ function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn
     const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, say: d.say, girl: !d.f, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
     n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
     npcs.push(n);
+    if (d.name === 'Marko') { // malý reprák na zemi vedľa Marka
+      const a = v.m.rotation.y, m = boomMesh();
+      boom = { m, x: x + Math.cos(a) * 0.6, z: z - Math.sin(a) * 0.6, t: 0, step: 0 };
+      m.position.set(boom.x, 0, boom.z); m.rotation.y = a; grp.add(m);
+    }
   };
   const parts = (d, i) => loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax)));
   NPC_DEF.forEach((d, i) => (d.f ? loadRig(d.f).then((rig) => (rig ? put(d, i, rig) : parts(d, i))) : put(d, i, makeGirl(d))));
@@ -1107,7 +1112,12 @@ function animNpcs(dt) {
 }
 function npcHit(n) {
   n.hitT = now;
-  if (now - n.ouchT > 1.5) { n.ouchT = now; toast(`💬 ${n.name}: Au! Na mňa nestrieľaj!`); }
+  if (now - n.ouchT > 1.5) { n.ouchT = now; npcSay(n.girl ? 'n_au_z' : 'n_au_m', n.name); }
+}
+function npcSay(id, name) { // titulok + nahrávka z hlasy/ (bez efektu vysielačky, postava stojí pri hráčovi)
+  const [who, s] = NPC_TALK[id];
+  toast(`💬 ${name || who}: ${s}`);
+  if (cfg.voice && voiceFiles.has(id)) voicePlay(id, false);
 }
 const nearNpc = () => {
   if (!me?.alive || me.inVeh) return null;
@@ -1117,8 +1127,49 @@ const nearNpc = () => {
 };
 function talkNpc(n) {
   n.talk = now + 2.6;
-  if (n.say) { n.say.forEach(([who, s], i) => setTimeout(() => toast(`💬 ${who}: ${s}`), i * 1300)); return; } // pevný rozhovor: replika a odpoveď
-  toast(`💬 ${n.name}: ${n.lines[n.n++ % n.lines.length]}`);
+  if (n.say) { n.say.forEach((id, i) => setTimeout(() => npcSay(id), i * 1300)); return; } // pevný rozhovor: replika a odpoveď
+  npcSay(n.lines[n.n++ % n.lines.length], n.name);
+}
+// ---- reprák pri Markovi: tri jednoduché pesničky zo syntézy (bez súborov); počuť ho len zblízka a z tej strany, kde stojí, soundtrack sa pri ňom stíši ----
+const BOOM_SONGS = [ // tempo, 4 akordy [základný tón MIDI, tercia], melódia po osminách na 2 takty (index tónu akordu, -1 = pauza)
+  { bpm: 132, ch: [[57, 3], [53, 4], [60, 4], [55, 4]], mel: [3, -1, 4, 3, 2, -1, 3, 4, 5, -1, 4, 3, 4, 3, 2, -1] },
+  { bpm: 104, ch: [[60, 4], [55, 4], [57, 3], [53, 4]], mel: [2, 3, 4, -1, 4, 3, 2, 1, 2, -1, 2, 3, 4, -1, 3, -1] },
+  { bpm: 120, ch: [[62, 3], [58, 4], [53, 4], [60, 4]], mel: [4, 4, 3, 4, 5, -1, 4, 3, 2, 2, 3, 2, 1, -1, 2, -1] },
+];
+let boom = null, boomFx = null; // boom = { m, x, z, t, step }; boomFx = zvukové uzly (vzniknú raz)
+function boomMesh() {
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.11), new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
+  body.position.y = 0.07; body.castShadow = true; g.add(body);
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.01, 12), new THREE.MeshLambertMaterial({ color: 0x8a8a8a })); c.rotation.x = Math.PI / 2; c.position.set(s * 0.065, 0.07, -0.056); g.add(c); }
+  return g;
+}
+function tickBoom() {
+  if (!AC || !music || !me) return;
+  const dx = boom ? boom.x - me.x : 0, dz = boom ? boom.z - me.z : 0, d = Math.hypot(dx, dz), near = !!boom && state === 'play' && d < 28;
+  if (!near && !boomFx?.near) return;
+  if (!boomFx) { // malý reproduktor: bez hĺbok a najvyšších výšok
+    const hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), out = AC.createGain(), pan = AC.createStereoPanner?.();
+    hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 4800; out.gain.value = 0;
+    hp.connect(lp).connect(out); if (pan) out.connect(pan).connect(AC.destination); else out.connect(AC.destination);
+    boomFx = { in: hp, out, pan };
+  }
+  const T = AC.currentTime, k = near ? (1 - d / 28) ** 2 : 0;
+  boomFx.out.gain.setTargetAtTime(k * cfg.music * 1.4, T, 0.15);
+  if (near) { boomFx.pan?.pan.setTargetAtTime(((dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw)) / (d + 0.5)) * 0.8, T, 0.1); music.duck(true, 1 - k * 0.92); }
+  else music.duck(false);
+  boomFx.near = near;
+  if (!near) return;
+  if (boom.t < T) boom.t = T + 0.05;
+  while (boom.t < T + 0.25) { // plánuje štvrť sekundy dopredu po osminách
+    const S = BOOM_SONGS[(boom.step >> 7) % BOOM_SONGS.length], e = 30 / S.bpm, s = boom.step & 7, [root, t3] = S.ch[(boom.step >> 3) & 3], t = boom.t, m = S.mel[boom.step & 15];
+    const note = (type, f, len, vol, f2) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(boomFx.in); o.start(t); o.stop(t + len); };
+    const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+    note('triangle', hz(root - 12 + (s & 1) * 12), e * 0.9, 0.5); // basa skáče o oktávu
+    if (s & 1) for (const q of [0, t3, 7]) note('sawtooth', hz(root + 12 + q), e * 0.6, 0.06); // akord na ľahkú dobu
+    else note('sine', 600, 0.12, 0.7, 120); // kopák
+    if (m >= 0) note('square', hz(root + 12 + [0, t3, 7, 12, 12 + t3, 19][m]), e * 1.5, 0.1);
+    boom.t += e; boom.step++;
+  }
 }
 function turnGirls(zs, duo) { // Kuzmice (MAP.turn): ženy zmiznú a hostiteľ na ich mieste oživí silných zombíkov; hosť (bez zs) len schová postavy
   const g = npcs.filter((q) => q.girl), free = (zs || []).filter((e) => !e.alive);
@@ -3674,9 +3725,10 @@ async function voiceLoad(id) { // nahrávku dekóduje raz a pamätá si ju
   if (!voiceBuf.has(id)) voiceBuf.set(id, fetch('hlasy/' + voiceFiles.get(id)).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).catch(() => null));
   return voiceBuf.get(id);
 }
-async function voicePlay(id) { // nahrávka znie ako z vysielačky: bez hĺbok a výšok, trocha skreslená, so šumom na začiatku
+async function voicePlay(id, radio = true) { // nahrávka znie ako z vysielačky: bez hĺbok a výšok, trocha skreslená, so šumom na začiatku
   const b = await voiceLoad(id);
   if (!b || !AC) return;
+  if (!radio) { const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(); return; } // postava pri hráčovi: čistý hlas
   const s = AC.createBufferSource(), hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), sh = AC.createWaveShaper(), g = AC.createGain();
   hp.type = 'highpass'; hp.frequency.value = 320; lp.type = 'lowpass'; lp.frequency.value = 3400;
   sh.curve = Float32Array.from({ length: 256 }, (_, i) => Math.tanh(((i / 255) * 2 - 1) * 2.2) / Math.tanh(2.2)); g.gain.value = 1.3;
@@ -4891,7 +4943,7 @@ function frame(t) {
   if (!paused) now += dt;
   update(dt);
   animEnts(dt);
-  animNpcs(dt);
+  animNpcs(dt); tickBoom();
   animVehicles(dt);
   if (!paused) tickAirFx(dt);
   updateCamera(dt);
@@ -5101,7 +5153,7 @@ window.__game = {
     for (const k in t) t[k] = +(t[k] / n).toFixed(2);
     return { ms: t, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q: qLevel };
   },
-  get npcs() { return npcs; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
+  get npcs() { return npcs; }, get boom() { return boom; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
   get code() { return roomCode; }, get grid() { return GRID; }, get zPaths() { return zPaths; }, get specs() { return specs; }, pollPad, updateMateMarker, dropCrate, openTmap, hitEnt, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };

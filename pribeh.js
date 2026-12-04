@@ -9,6 +9,17 @@ export const SPEAKERS = {
   'Desiatnik Lukáč': { c: '#9be07a', p: 1.15, r: 1.05 },
 };
 
+// rozhovory postáv pri spawne (Marko, Palo, ženy): id → [kto, čo]; hlasy/<id>.mp3 robí tools\dabing-hlas.ps1; „A?“ a „U?“ je interný vtip
+export const NPC_TALK = {
+  n_ty1: ['Ty', 'Ako sa máš?'], n_marko1: ['Marko', 'Brutal.'],
+  n_palo1: ['Palo', 'A?'], n_ty2: ['Ty', 'U?'],
+  n_lenka1: ['Lenka', 'Ahoj, ja som Lenka. Marko mi ešte dlhuje.'], n_lenka2: ['Lenka', 'Zombíci neplatia, tých nechcem.'], n_lenka3: ['Lenka', 'Palo kapucňu nedá dole ani mne.'],
+  n_lenka4: ['Lenka', 'Choď strieľať, budem ti držať palce.'], n_lenka5: ['Lenka', 'Keď vyhráš, pozveš ma na kofolu.'],
+  n_zena1: ['Žena', 'Čo chceš, zlatko? Ja tu len čakám na autobus.'], n_zena2: ['Žena', 'Zombíci sem nechodia, boja sa mojej mamy.'], n_zena3: ['Žena', 'Titan je horší ako môj bývalý.'],
+  n_zena4: ['Žena', 'Palo tu pozná každého, daj si pozor.'], n_zena5: ['Žena', 'Ja som nič nevidela. Nikdy.'],
+  n_au_m: ['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
+};
+
 export const LINES = {
   // kapitola 1 · misia 1
   m1a: ['Major Hudák', 'Haló, počuje ma niekto na sídlisku? Tu major Hudák, krízový štáb Sabinov.'],

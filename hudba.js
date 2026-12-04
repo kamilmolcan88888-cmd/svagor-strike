@@ -112,7 +112,7 @@ export function createMusic(AC) {
   return {
     mood(m) { if (MOODS[m]) want = m; },
     volume(v) { out.gain.setTargetAtTime(v, AC.currentTime, 0.3); },
-    duck(on) { duck.gain.setTargetAtTime(on ? 0.45 : 1, AC.currentTime, 0.25); }, // stíši sa, keď niekto hovorí
+    duck(on, k = 0.45) { duck.gain.setTargetAtTime(on ? k : 1, AC.currentTime, 0.25); }, // stíši sa, keď niekto hovorí (alebo pri repráku)
     async load(base) { // zoznam nahraných skladieb: ["boj.mp3"] alebo [{ f: "boj.mp3", len: 60.95 }]; čo chýba, hrá hudba z kódu
       let list = [];
       try { list = await (await fetch(base + 'zoznam.json')).json(); } catch { return; }
