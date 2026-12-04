@@ -12,10 +12,13 @@ export const SPEAKERS = {
 // rozhovory postáv pri spawne (Marko, Palo, ženy): id → [kto, čo]; hlasy/<id>.mp3 robí tools\dabing-hlas.ps1; „A?“ a „U?“ je interný vtip
 export const NPC_TALK = {
   n_ty1: ['Ty', 'Ako sa máš?'], n_marko1: ['Marko', 'Brutal.'],
-  n_palo1: ['Palo', 'A?'], n_ty2: ['Ty', 'U?'],
+  n_palo1: ['Palo', 'A?'], n_ty2: ['Ty', 'U?'], n_palo2: ['Palo', 'Ale musím ti niečo povedať. Oddýchni.'],
   n_lenka1: ['Lenka', 'Ahoj, ja som Lenka. Marko mi ešte dlhuje.'], n_lenka2: ['Lenka', 'Zombíci neplatia, tých nechcem.'], n_lenka3: ['Lenka', 'Palo kapucňu nedá dole ani mne.'],
   n_lenka4: ['Lenka', 'Choď strieľať, budem ti držať palce.'], n_lenka5: ['Lenka', 'Keď vyhráš, pozveš ma na kofolu.'],
-  n_zena1: ['Žena', 'Čo chceš, zlatko? Ja tu len čakám na autobus.'], n_zena2: ['Žena', 'Zombíci sem nechodia, boja sa mojej mamy.'], n_zena3: ['Žena', 'Titan je horší ako môj bývalý.'],
+  n_lenka6: ['Lenka', 'Robím tu už tretiu zimu. Na Karlove je aspoň pokoj.'], n_lenka7: ['Lenka', 'Najlepší zákazník? Ten, čo zaplatí a hneď zaspí.'], n_lenka8: ['Lenka', 'Raz sem prišiel starosta. Tváril sa, že hľadá psa.'],
+  n_lenka9: ['Lenka', 'Dievčatá sú dnes nejaké divné. Radšej tu dlho nebuď.'], n_lenka10: ['Lenka', 'Ty si iný ako ostatní. Ty máš aspoň pušku.'],
+  n_lenka_co: ['Lenka', 'Čo to bude, zlatko?'], n_lenka_po: ['Lenka', 'No vidíš, a si ako nový. Marko to tak rýchlo nevie.'],
+  n_zena1:['Žena', 'Čo chceš, zlatko? Ja tu len čakám na autobus.'], n_zena2: ['Žena', 'Zombíci sem nechodia, boja sa mojej mamy.'], n_zena3: ['Žena', 'Titan je horší ako môj bývalý.'],
   n_zena4: ['Žena', 'Palo tu pozná každého, daj si pozor.'], n_zena5: ['Žena', 'Ja som nič nevidela. Nikdy.'],
   n_au_m: ['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
 };

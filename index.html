@@ -253,7 +253,12 @@ body.layout #touch .tb { outline: 2px dashed var(--acc); outline-offset: 3px; }
 #layout button { padding: 7px 12px; border-radius: 8px; border: 2px solid var(--acc); background: rgba(255,176,32,.25); font-weight: 900; }
 body:not(.touch) #bLayout, body:not(.touch) #bLayoutM { display: none; }
 #fxbar { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-weight: 900; text-shadow: 0 2px 3px #000; white-space: nowrap; }
-#bag { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
+#talk .big { display: block; width: 100%; margin-top: 8px; }
+#love { position: fixed; inset: 0; z-index: 70; background: #14040c; color: #ffd0e0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; animation: loveIn 6s both; }
+#love div { font-size: 64px; animation: loveBeat .7s infinite alternate; }
+@keyframes loveIn { 0% { opacity: 0; } 15%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes loveBeat { to { transform: scale(1.25) translateY(-14px); } }
+#bag, #talk { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
 #bagGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
 .ibtn { padding: 6px 4px; border-radius: 9px; border: 2px solid rgba(255,255,255,.15); background: rgba(255,255,255,.08); font-weight: 800; font-size: 12px; }
 .ibtn b { display: block; font-size: 22px; } .ibtn i { color: var(--acc); font-style: normal; } .ibtn small { display: block; font-weight: 500; opacity: .7; font-size: 10px; }
@@ -358,6 +363,14 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="bag" class="hidden">
   <div class="panel narrow"><h2>🎒 BATOH <button id="bagX" class="big" style="width:auto;float:right;padding:4px 12px">✕</button></h2><div id="bagGrid"></div><p class="help">Každý účinok trvá 10 sekúnd. Batohy nájdeš na mape.</p></div>
 </div>
+
+<div id="talk" class="hidden">
+  <div class="panel narrow"><h2>💬 Lenka</h2>
+    <button class="big" data-t="talk">🗨️ Porozprávať sa</button>
+    <button class="big" data-t="sleep">❤️ Vyspať sa s ňou</button>
+    <button class="big" data-t="x">Odísť</button></div>
+</div>
+<div id="love" class="hidden"><div>❤️ 💗 ❤️</div><p>… o chvíľu neskôr …</p></div>
 
 <div id="perks" class="hidden"></div>
 <div id="tmap" class="hidden">
@@ -488,7 +501,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="rotate"><b>⟳</b>Otoč telefón na šírku</div>
 <div id="toast"></div>
 
-<script type="module" src="game.js?v=2612041751"></script>
+<script type="module" src="game.js?v=2612041811"></script>
 <script>
 setTimeout(function () { if (!window.gameReady) { var t = document.getElementById('toast'); t.textContent = 'Hra sa nenačítala – skontroluj internet a obnov stránku.'; t.classList.add('on'); } }, 12000);
 </script>

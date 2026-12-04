@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612041751';
-import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041751';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041751';
+import { createMusic } from './hudba.js?v=2612041811';
+import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041811';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041811';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -517,7 +517,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041751`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041811`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -999,7 +999,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041751`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041811`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1014,8 +1014,8 @@ function loadLook(f) {
 const GIRL_LINES = ['n_zena1', 'n_zena2', 'n_zena3', 'n_zena4', 'n_zena5']; // texty a hlasy replík: NPC_TALK v pribeh.js
 const NPC_DEF = [ // say = pevný rozhovor (replika a odpoveď); postavy sa volajú Marko (ruky vbok) a Palo (kapucňa)
   { f: 'kamil', name: 'Marko', ax: 0.24, say: ['n_ty1', 'n_marko1'] },
-  { f: 'svagor', name: 'Palo', ax: 0.235, say: ['n_palo1', 'n_ty2'] },
-  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['n_lenka1', 'n_lenka2', 'n_lenka3', 'n_lenka4', 'n_lenka5'] },
+  { f: 'svagor', name: 'Palo', ax: 0.235, say: ['n_palo1', 'n_ty2', 'n_palo2'] },
+  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['n_lenka1', 'n_lenka2', 'n_lenka3', 'n_lenka4', 'n_lenka5', 'n_lenka6', 'n_lenka7', 'n_lenka8', 'n_lenka9', 'n_lenka10'] },
   { name: 'Jessica', top: 0x8e24aa, skirt: 0xe0e0e0, hair: 0xf1d27a, legs: 0xd8a47a },
   { name: 'Vanesa', top: 0x151515, skirt: 0xc62828, hair: 0x101010, legs: 0x1a1a1a },
   { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
@@ -1051,7 +1051,7 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
 // postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
 const RIGS = {};
 function loadRig(f) {
-  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041751`).then((gl) => {
+  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041811`).then((gl) => {
     gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
     const mixer = new THREE.AnimationMixer(gl.scene), act = {};
     for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
@@ -1126,10 +1126,23 @@ const nearNpc = () => {
   return best;
 };
 function talkNpc(n) {
-  n.talk = now + 2.6;
+  if (n.name === 'Lenka' && !bagOpen) { // Lenka má ponuku: porozprávať sa / ísť s ňou; ponuka sa správa ako batoh (uvoľní myš, zastaví ovládanie)
+    n.talk = now + 4; bagOpen = true; $('talk').classList.remove('hidden'); document.exitPointerLock?.(); Object.assign(input, { fire: false, fwd: 0, str: 0 });
+    npcSay('n_lenka_co'); return;
+  }
+  n.talk = now + 2.6 + (n.say ? (n.say.length - 1) * 1.3 : 0);
   if (n.say) { n.say.forEach((id, i) => setTimeout(() => npcSay(id), i * 1300)); return; } // pevný rozhovor: replika a odpoveď
   npcSay(n.lines[n.n++ % n.lines.length], n.name);
 }
+$('talk').addEventListener('click', (e) => {
+  const k = e.target.closest('button')?.dataset.t, n = npcs.find((q) => q.name === 'Lenka');
+  if (!k) return;
+  if (!n || k !== 'sleep') { toggleBag(false); if (n && k === 'talk') { n.talk = now + 3.5; npcSay(n.lines[n.n++ % n.lines.length], n.name); } return; }
+  // „vyspať sa“: obrazovka stmavne, bijú srdiečka, po 6 s sa hráč zobudí zdravý (nič sa neukazuje); počas scény je nezraniteľný a neovláda sa (bagOpen ostáva)
+  me.spawnProt = Math.max(me.spawnProt || 0, now + 7);
+  $('talk').classList.add('hidden'); $('love').classList.remove('hidden');
+  setTimeout(() => { $('love').classList.add('hidden'); bagOpen = false; if (state !== 'play') return; lockMouse(); me.hp = 100; me.bleed = me.bleedFx = 0; n.talk = now + 3.5; npcSay('n_lenka_po'); }, 6000);
+});
 // ---- reprák pri Markovi: tri jednoduché pesničky zo syntézy (bez súborov); počuť ho len zblízka a z tej strany, kde stojí, soundtrack sa pri ňom stíši ----
 const BOOM_SONGS = [ // tempo, 4 akordy [základný tón MIDI, tercia], melódia po osminách na 2 takty (index tónu akordu, -1 = pauza)
   { bpm: 132, ch: [[57, 3], [53, 4], [60, 4], [55, 4]], mel: [3, -1, 4, 3, 2, -1, 3, 4, 5, -1, 4, 3, 4, 3, 2, -1] },
@@ -3787,7 +3800,7 @@ function toggleBag(open = !bagOpen) {
   if (state !== 'play') open = false;
   if (open === bagOpen) return;
   bagOpen = open;
-  $('bag').classList.toggle('hidden', !open);
+  $('bag').classList.toggle('hidden', !open); $('talk').classList.add('hidden');
   if (open) { renderBag(); document.exitPointerLock?.(); Object.assign(input, { fire: false, fwd: 0, str: 0 }); } else if (state === 'play') lockMouse();
 }
 const itemCd = {};
@@ -4198,7 +4211,7 @@ async function startMatch() {
   const tdm = match.mode === 'tdm', gT = tdm ? (cfg.vs ? 'B' : 'A') : co ? 'A' : 'g'; // tímy: švagor s tebou alebo proti tebe
   me = addEnt({ id: 'h', name: myName(), team: co || tdm ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon, lk: cfg.launcher, gk: cfg.nade });
   if (role === 'host' && guestName !== null) addEnt({ id: 'g', name: guestName, team: gT, color: gT === 'A' && tdm ? 0x2fb4f6 : 0xe8482f });
-  for (let i = 0; i < cfg.bots; i++) {
+  for (let i = 0; i < (MAP.turn ? 0 : cfg.bots); i++) { // Kuzmice: bez botov
     const n = (t) => [...ents.values()].filter((e) => e.team === t).length, bt = tdm ? (n('A') <= n('B') ? 'A' : 'B') : zm ? 'A' : co ? 'B' : 'b' + i; // tímy: bot do menšieho tímu
     addEnt({ id: 'b' + i, name: BOT_NAMES[i] + ' 🤖', team: bt, color: tdm ? (bt === 'A' ? 0x3d6fd6 : 0xc94133) : BOT_COL[i], isBot: true, weapon: ['ak47', 'm16', 'mp5'][i % 3] });
   }

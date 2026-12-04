@@ -629,7 +629,8 @@ export function osmMap(J) {
   const keep = (l) => (l || []).filter(ok);
   const spawns = keep(P.spawns);
   // vrtuľník: prvé voľné miesto v kruhoch okolo domova (nie na spawne ani pri inom vozidle)
-  heli: for (let d = 10; d < half; d += 5) for (let a = 0; a < 8; a++) {
+  if (yard) for (let i = vehicles.length; i--;) if (vehicles[i].type === 'tank' || vehicles[i].type === 'heli') vehicles.splice(i, 1); // Kuzmice: dedinská ulica bez tankov a vrtuľníkov
+  heli: for (let d = 10; d < half && !yard; d += 5) for (let a = 0; a < 8; a++) {
     const x = Math.round(home[0] + Math.cos(a * Math.PI / 4) * d), z = Math.round(home[1] + Math.sin(a * Math.PI / 4) * d);
     if (!ok([x, z]) || blockedAt(b, x, z, 4.5) || [...vehicles, ...spawns.map(([sx, sz]) => ({ x: sx, z: sz }))].some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
