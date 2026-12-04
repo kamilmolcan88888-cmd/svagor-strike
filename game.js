@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612041811';
-import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041811';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041811';
+import { createMusic } from './hudba.js?v=2612041947';
+import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041947';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041947';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -517,7 +517,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041811`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041947`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -999,7 +999,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041811`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041947`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1009,7 +1009,7 @@ function loadLook(f) {
     return { parts, mat, sleeve: SLEEVE[f] };
   }).catch(() => null)); // verejná verzia modely nemá: ostane vojak z kvádrov
 }
-// postavy pri spawne každej mapy: Kamil a švagor z fotiek + 6 vymyslených žien z kvádrov (jedna je Lenka)
+// postavy pri spawne každej mapy: Kamil a švagor z fotiek + 6 vymyslených žien z kvádrov (jedna je Lenka) + robotník na vozíku z fotky
 // F / tlačidlo HOVORIŤ = ďalšia replika, pri reči sa otočí k hráčovi a hýbe rukami a hlavou; majú kolíziu (box v DYN aj RAY), po zásahu sa zapotácajú
 const GIRL_LINES = ['n_zena1', 'n_zena2', 'n_zena3', 'n_zena4', 'n_zena5']; // texty a hlasy replík: NPC_TALK v pribeh.js
 const NPC_DEF = [ // say = pevný rozhovor (replika a odpoveď); postavy sa volajú Marko (ruky vbok) a Palo (kapucňa)
@@ -1021,6 +1021,7 @@ const NPC_DEF = [ // say = pevný rozhovor (replika a odpoveď); postavy sa vola
   { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
   { name: 'Dajana', top: 0x00acc1, skirt: 0x222222, hair: 0xd84315, legs: 0x2a2226 },
   { name: 'Sindy', top: 0xfdd835, skirt: 0x6a1b9a, hair: 0xeeeeee, legs: 0xd8a47a },
+  { glb: 'robotnik_vozik', name: 'Robotník', r: 0.45, say: ['n_ty3', 'n_robotnik1'] }, // celý model bez kostí (tools\vozik.py), r = polovica kolízneho boxu
 ];
 function makeGirl(d) { // vymyslený model z kvádrov v štýle vojakov: lodičky, sukňa, top, vlasy; hlava a ruky zvlášť, aby sa hýbali
   const g = new THREE.Group(), head = new THREE.Group(), armL = new THREE.Group(), armR = new THREE.Group();
@@ -1050,9 +1051,9 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
 }
 // postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
 const RIGS = {};
-function loadRig(f) {
-  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041811`).then((gl) => {
-    gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
+function loadRig(file) { // file = modely/hra/<file>.glb; model bez klipov tu tiež prejde (stojí, mixer nič nerobí)
+  return (RIGS[file] ||= new GLTFLoader().loadAsync(`modely/hra/${file}.glb?v=2612041947`).then((gl) => {
+    gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
     const mixer = new THREE.AnimationMixer(gl.scene), act = {};
     for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
     act.idle?.play();
@@ -1078,8 +1079,9 @@ function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn
     const [x, z] = spots[i];
     v.m.rotation.order = 'YXZ'; v.m.position.set(x, 0, z); v.m.rotation.y = Math.atan2(x - h[0], z - h[1]); // tvárou k miestu spawnu (dopredu = -z)
     grp.add(v.m);
-    const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, say: d.say, girl: !d.f, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
-    n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
+    const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, say: d.say, girl: !d.f && !d.glb, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
+    const r = d.r || 0.28;
+    n.box = { min: [x - r, 0, z - r], max: [x + r, 1.8, z + r], npc: n };
     npcs.push(n);
     if (d.name === 'Marko') { // malý reprák na zemi vedľa Marka
       const a = v.m.rotation.y, m = boomMesh();
@@ -1088,7 +1090,8 @@ function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn
     }
   };
   const parts = (d, i) => loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax)));
-  NPC_DEF.forEach((d, i) => (d.f ? loadRig(d.f).then((rig) => (rig ? put(d, i, rig) : parts(d, i))) : put(d, i, makeGirl(d))));
+  NPC_DEF.forEach((d, i) => (d.glb ? loadRig(d.glb).then((v) => v && put(d, i, v))
+    : d.f ? loadRig(d.f + '_rig').then((rig) => (rig ? put(d, i, rig) : parts(d, i))) : put(d, i, makeGirl(d))));
 }
 function animNpcs(dt) {
   for (const n of npcs) {
