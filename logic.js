@@ -378,6 +378,67 @@ function fortify(J, base, b, vehicles) {
 }
 // Kuzmice: dom na Karlove podľa fotky z ulice namiesto vojenskej základne: plot s múrikom, bránka, brána na príjazd, susedov lososový plot,
 // dvojitý drevený stĺp, stĺp s rozhlasom, dva kontajnery, auto na príjazde, balkón, smrek. Vracia debnu, spawny hráčov na ulici a miesta postáv.
+// Vnútro domu na Karlove (vymyslené): prízemie = chodba so schodmi, obývačka, spálňa so šatníkom a kuchyňa so zadnými dverami k vrtuľníku; hore povala.
+// Kľúč od vrtuľníka leží na povale na debne priamo nad šatníkom. Všetko sú boxy, ktoré sa nedajú rozstrieľať. Vracia miesto kľúča [x, z, y].
+function karlovInside(o, x0, z0, x1, S) {
+  const T = 0.25, XR = x1 - 3.2, Zm = z0 + 4.6, Xk = x0 + 4.6, F0 = 0.1, C0 = 2.9, C1 = 3.1; // XR = hranica nižšej pravej časti, Zm a Xk = priečky, C0–C1 = strop prízemia / podlaha povaly
+  const CREAM = 0xf1ede2, IN = 0xe9e2d0, WOOD = 0x8a5a34, DARK = 0x4a3020, WHITE = 0xf4f4f0, GLASS = 0x9fc4d8, STEEL = 0xb9bec4, BLACK = 0x18181a, PLANK = 0xb08a5a;
+  const r = (v) => Math.round(v * 100) / 100;
+  const add = (a, y0, c, d, y1, e, col, k = 'low') => o.push({ ...B(r(a), r(y0), r(c), r(d), r(y1), r(e), k, col), fix: 1 });
+  // stena hrubá T s otvormi [od, do, spodok, vrch]: ax = 0 pozdĺž x (z = f až f + T), ax = 2 pozdĺž z (x = f až f + T)
+  const wall = (ax, a0, a1, f, y0, y1, holes = [], col = CREAM) => {
+    const P = (p, q, lo, hi) => { if (q - p > 0.01 && hi - lo > 0.01) (ax ? add(f, lo, p, f + T, hi, q, col, 'house') : add(p, lo, f, q, hi, f + T, col, 'house')); };
+    let cur = a0;
+    for (const [h0, h1, lo, hi] of [...holes].sort((p, q) => p[0] - q[0])) { P(cur, h0, y0, y1); P(h0, h1, y0, lo); P(h0, h1, hi, y1); cur = h1; }
+    P(cur, a1, y0, y1);
+  };
+  const gm = (v) => Math.floor(v) + 0.5, door = (v) => [gm(v) - 0.8, gm(v) + 0.8, 0, 2.2]; // dvere 1,6 m stredom na bunke mriežky, aby nimi viedla cesta zombíkov
+  const DOOR = door(x1 - 1.8);
+  wall(0, x0, XR, S - T, 0, 6.4); wall(0, XR, x1, S - T, 0, 6, [DOOR]);   // predná stena, vchod
+  wall(0, x0, XR, z0, 0, 6.4); wall(0, XR, x1, z0, 0, 6, [DOOR]);         // zadná stena, zadné dvere k vrtuľníku
+  wall(2, z0 + T, S - T, x0, 0, 6.4); wall(2, z0 + T, S - T, x1 - T, 0, 6); wall(2, z0 + T, S - T, XR - T, 6, 6.4);
+  add(x0 + T, 6.2, z0 + T, XR - T, 6.4, S - T, CREAM, 'house'); add(XR, 5.8, z0 + T, x1 - T, 6, S - T, CREAM, 'house'); // ploché strechy
+  add(x0 + T, 0, z0 + T, x1 - T, F0, S - T, 0xa98258, 'floor');
+  wall(2, z0 + T, S - T, XR - T, 0, C0, [door(S - 1.9), door(z0 + 1.8)], IN); // chodba | obývačka a kuchyňa
+  wall(0, x0 + T, XR - T, Zm, 0, C0, [door(x0 + 2.6), door(Xk + 2)], IN); // obývačka | spálňa a kuchyňa
+  wall(2, z0 + T, Zm, Xk, 0, C0, [], IN);                                                                // spálňa | kuchyňa
+  // schody v chodbe popri pravej stene: 12 stupňov po 25 cm, nad nimi otvor v strope
+  const sx0 = x1 - T - 1, sx1 = x1 - T, hz1 = S - 2.2, hz0 = hz1 - 3.6;
+  for (let k = 1; k <= 12; k++) add(sx0, 0, hz1 - k * 0.3, sx1, F0 + k * 0.25, hz1 - (k - 1) * 0.3, WOOD);
+  add(x0 + T, C0, z0 + T, sx0, C1, S - T, PLANK, 'house'); add(sx0, C0, z0 + T, sx1, C1, hz0, PLANK, 'house'); add(sx0, C0, hz1, sx1, C1, S - T, PLANK, 'house');
+  const A0 = x0 + T, A1 = XR - T, B0 = z0 + T, L0 = Zm + T, K0 = Xk + T;
+  const chair = (cx, cz, dx, dz) => { add(cx - 0.22, F0, cz - 0.22, cx + 0.22, 0.48, cz + 0.22, WOOD); add(cx + dx * 0.2 - (dx ? 0.03 : 0.22), 0.48, cz + dz * 0.2 - (dz ? 0.03 : 0.22), cx + dx * 0.2 + (dx ? 0.03 : 0.22), 1, cz + dz * 0.2 + (dz ? 0.03 : 0.22), WOOD); };
+  const win = (cx, cy, w, h, z) => { add(cx - w / 2 - 0.07, cy - h / 2 - 0.07, z - 0.04, cx + w / 2 + 0.07, cy + h / 2 + 0.07, z, WHITE); add(cx - w / 2, cy - h / 2, z - 0.06, cx + w / 2, cy + h / 2, z, GLASS); };
+  // obývačka: koberec, gauč, stolík, televízor, knižnica, jedálenský stôl; okná zvnútra
+  add(A0 + 1.2, F0, L0 + 1, A0 + 3.8, F0 + 0.02, L0 + 3.6, 0x8c2f2f);
+  add(A0 + 0.1, F0, L0 + 1.1, A0 + 1, 0.55, L0 + 3.5, 0x4d6a8a); add(A0 + 0.1, 0.55, L0 + 1.1, A0 + 0.35, 1, L0 + 3.5, 0x41597a);
+  for (const z of [L0 + 1.1, L0 + 3.3]) add(A0 + 0.35, 0.55, z, A0 + 1, 0.75, z + 0.2, 0x41597a);
+  add(A0 + 1.7, 0.42, L0 + 1.7, A0 + 2.5, 0.5, L0 + 2.9, WOOD); add(A0 + 1.95, F0, L0 + 2.1, A0 + 2.25, 0.42, L0 + 2.5, DARK);
+  add(A0 + 3.9, F0, L0 + 1.5, A0 + 4.3, 0.6, L0 + 3.1, DARK); add(A0 + 4.05, 0.62, L0 + 1.7, A0 + 4.12, 1.4, L0 + 2.9, BLACK);
+  add(A0 + 3, F0, L0, A0 + 4.6, 2, L0 + 0.35, DARK);
+  for (let i = 0; i < 4; i++) add(A0 + 3.06, 0.3 + i * 0.45, L0 + 0.35, A0 + 4.54, 0.58 + i * 0.45, L0 + 0.37, [0x7a2f2f, 0x2f5a7a, 0x6a7a2f, 0x8a6a3a][i]); // chrbty kníh
+  add(A0 + 5.2, 0.72, L0 + 2.1, A0 + 6.8, 0.8, L0 + 3.2, WOOD); add(A0 + 5.85, F0, L0 + 2.5, A0 + 6.15, 0.72, L0 + 2.8, DARK); // stôl bokom od dverí do chodby
+  chair(A0 + 5.6, L0 + 1.75, 0, -1); chair(A0 + 6.4, L0 + 1.75, 0, -1); chair(A0 + 5.6, L0 + 3.55, 0, 1); chair(A0 + 6.4, L0 + 3.55, 0, 1);
+  win(x0 + 2.1, 1.75, 1.5, 1.2, S - T); win(x1 - 5.4, 1.85, 1.2, 1.2, S - T);
+  // spálňa: šatník v rohu, posteľ, nočný stolík s lampou
+  add(A0 + 0.05, F0, B0 + 0.05, A0 + 1.9, 2.2, B0 + 0.65, 0x6b4426); add(A0 + 0.96, 0.2, B0 + 0.65, A0 + 0.99, 2.1, B0 + 0.67, BLACK);
+  for (const x of [A0 + 0.85, A0 + 1.05]) add(x, 1.1, B0 + 0.65, x + 0.05, 1.25, B0 + 0.69, STEEL);
+  add(A0 + 2.3, F0, B0 + 0.1, A0 + 4, 0.4, B0 + 2.2, DARK); add(A0 + 2.3, 0.4, B0 + 0.1, A0 + 4, 1.1, B0 + 0.25, DARK);
+  add(A0 + 2.35, 0.4, B0 + 0.25, A0 + 3.95, 0.58, B0 + 2.15, 0xe8e4da); add(A0 + 2.35, 0.58, B0 + 1, A0 + 3.95, 0.62, B0 + 2.15, 0x7a2f3a); add(A0 + 2.6, 0.58, B0 + 0.35, A0 + 3.7, 0.7, B0 + 0.75, WHITE);
+  add(A0 + 0.1, F0, B0 + 2.6, A0 + 0.6, 0.6, B0 + 3.2, WOOD); add(A0 + 0.28, 0.6, B0 + 2.83, A0 + 0.42, 0.95, B0 + 2.97, 0xf2d27a);
+  // kuchyňa: linka so sporákom a drezom, horné skrinky, chladnička, stôl
+  add(K0 + 0.1, F0, B0, A1 - 0.9, 0.88, B0 + 0.6, WHITE); add(K0 + 0.1, 0.88, B0, A1 - 0.9, 0.93, B0 + 0.63, 0x3a3a3c);
+  add(K0 + 1.2, 0.93, B0 + 0.08, K0 + 1.8, 0.95, B0 + 0.55, BLACK); add(K0 + 0.3, 0.93, B0 + 0.1, K0 + 0.9, 0.95, B0 + 0.5, STEEL);
+  add(K0 + 0.1, 1.5, B0, A1 - 0.9, 2.2, B0 + 0.35, WHITE); add(A1 - 0.8, F0, B0, A1 - 0.1, 1.9, B0 + 0.65, STEEL);
+  add(K0 + 1, 0.72, B0 + 1.7, K0 + 2.2, 0.8, B0 + 2.7, WOOD); add(K0 + 1.45, F0, B0 + 2.05, K0 + 1.75, 0.72, B0 + 2.35, DARK);
+  chair(K0 + 0.65, B0 + 2.2, -1, 0); chair(K0 + 2.55, B0 + 2.2, 1, 0);
+  // povala: trámy, debny, stará truhlica; debna s kľúčom je nad šatníkom
+  for (const [x, z] of [[x0 + 4, z0 + 3], [x0 + 4, z0 + 6.7], [x0 + 8, z0 + 3], [x0 + 8, z0 + 6.7]]) add(x, C1, z, x + 0.2, 6.2, z + 0.2, DARK);
+  add(x0 + 2.4, C1, z0 + 5.2, x0 + 3.3, C1 + 0.8, z0 + 6.1, undefined, 'crate'); add(x0 + 5.5, C1, z0 + 1, x0 + 6.3, C1 + 0.7, z0 + 1.8, undefined, 'crate'); add(x0 + 5.6, C1 + 0.7, z0 + 1.1, x0 + 6.2, C1 + 1.3, z0 + 1.7, undefined, 'crate');
+  add(x0 + 6.5, C1, z0 + 7.6, x0 + 8, C1 + 0.55, z0 + 8.4, 0x5a3a26);
+  add(A0 + 0.5, C1, B0 + 0.1, A0 + 1.3, C1 + 0.5, B0 + 0.8, undefined, 'crate');
+  return { key: [r(A0 + 0.9), r(B0 + 0.45), C1] };
+}
 function karlovYard(J, base, b, vehicles) {
   const [x0, z0, x1, z1] = bbox(base.poly).map((v) => Math.round(v * 10) / 10), F = z1 + 6.6, G0 = x1 - 0.7, G1 = x1 + 2.9; // F = čiara plota, G0–G1 = brána
   const [p, q] = J.roads.find((r) => r.n === 'Karlov').pts.slice(-2), roadZ = (x) => p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]);
@@ -386,13 +447,13 @@ function karlovYard(J, base, b, vehicles) {
   const CREAM = 0xf1ede2, RIM = 0xdcd8cc, STONE = 0xc9a468, WHITE = 0xfafafa, GLASS = 0x3b4856, GATE = 0x3a2620, S = z1; // S = predná stena domu
   const win = (cx, cy, w, h, z) => { add(cx - w / 2 - 0.07, cy - h / 2 - 0.07, z, cx + w / 2 + 0.07, cy + h / 2 + 0.07, z + 0.05, 'low', WHITE); add(cx - w / 2, cy - h / 2, z, cx - 0.02, cy + h / 2, z + 0.08, 'low', GLASS); add(cx + 0.02, cy - h / 2, z, cx + w / 2, cy + h / 2, z + 0.08, 'low', GLASS); };
   // dom: vyššia hlavná časť, nižšia pravá časť, rímsy plochej strechy, okná s bielymi rámami
-  add(x0, 0, z0, x1 - 3.2, 6.4, S, 'house', CREAM); add(x1 - 3.2, 0, z0, x1, 6, S, 'house', CREAM);
+  const inside = karlovInside(o, x0, z0, x1, S);
   add(x0 - 0.2, 6.4, z0 - 0.2, x1 - 3, 6.55, S + 0.25, 'low', RIM); add(x1 - 3, 6, z0 - 0.2, x1 + 0.2, 6.15, S + 0.25, 'low', RIM);
   win(x0 + 2.1, 1.75, 1.5, 1.2, S); win(x0 + 2.1, 4.75, 1.5, 1.2, S); win(x1 - 5.4, 4.95, 1.2, 1.2, S);
   add(x1 - 7.6, 0, S, x1 - 3.3, 3.1, S + 0.06, 'concrete', STONE); win(x1 - 5.4, 1.85, 1.2, 1.2, S + 0.06); add(x1 - 4.35, 1.5, S + 0.06, x1 - 4.1, 1.65, S + 0.09, 'low', WHITE); // kamenný obklad, okno, číslo domu
   add(x1 - 3.3, 0, S, x1 - 2.7, 3.1, S + 0.9, 'concrete', STONE); add(x1 - 1, 0, S, x1 - 0.4, 3.1, S + 0.9, 'concrete', STONE); add(x1 - 2.7, 2.5, S, x1 - 1, 3.1, S + 0.9, 'concrete', STONE); // vchod: piliere a preklad
-  add(x1 - 2.3, 0.45, S, x1 - 1.4, 2.45, S + 0.05, 'low', WHITE); add(x1 - 1.95, 0.9, S + 0.05, x1 - 1.75, 2.2, S + 0.07, 'low', GLASS); // dvere
-  add(x1 - 2.7, 0, S, x1 - 1, 0.45, S + 0.9, 'low', 0x7a4a34); add(x1 - 2.7, 0, S + 0.9, x1 - 1, 0.3, S + 1.2, 'low', 0x7a4a34); add(x1 - 2.7, 0, S + 1.2, x1 - 1, 0.15, S + 1.5, 'low', 0x7a4a34); // hnedé schody
+  add(x1 - 2.6, 0.1, S + 0.02, x1 - 2.55, 2.2, S + 0.9, 'low', WHITE); // dvere otvorené von (dá sa vojsť)
+  add(x1 - 2.7, 0, S, x1 - 1, 0.1, S + 1.5, 'low', 0x7a4a34); // hnedý prah namiesto schodov: dnu sa dostanú aj zombíci
   add(x1 - 3.5, 3.1, S, x1 - 0.2, 3.25, S + 1.1, 'low', RIM); add(x1 - 3.5, 4.15, S + 1.05, x1 - 0.2, 4.2, S + 1.1, 'low', WHITE); // balkón so zábradlím
   for (let x = x1 - 3.5; x < x1 - 0.2; x += 0.3) add(x, 3.25, S + 1.05, x + 0.03, 4.15, S + 1.1, 'low', WHITE);
   for (const x of [x1 - 3.5, x1 - 0.25]) add(x, 4.15, S, x + 0.05, 4.2, S + 1.1, 'low', WHITE);
@@ -442,12 +503,14 @@ function karlovYard(J, base, b, vehicles) {
   add(G0, 0, z0, G1, 0.03, R1(roadZ(G0) - 3), 'floor', 0x8f8b84); // príjazd od cesty až za dom
   for (const q of o) if (q.k === 'house') q.fix = 1; // omietka domu sa nedá rozstrieľať
   b.push(...o);
+  vehicles.push({ type: 'heli', x: R1((x0 + x1) / 2), z: R1(z0 - 5.6), yaw: Math.PI / 2, key: 1 }); // 5,6 m od steny: rotor (5,5 m) nezasahuje do domu // vrtuľník za domom: odletí len ten, kto našiel kľúč na povale
   vehicles.push({ type: 'car', x: R1((G0 + G1) / 2), z: z1 + 3, yaw: 0, col: 0x2f3f6b }, { type: 'car', x: x0 - 3, z: R1(roadZ(x0 - 3) - 1.6), yaw: 1.898, col: 0x3f8f4a }, { type: 'car', x: R1((c0 + c1) / 2), z: R1((d0 + d1) / 2), yaw: 0, col: 0xb3262b }, { type: 'car', x: R1(G1 + 11.8), z: z1 + 3.2, yaw: 0, col: 0xf0f0f0 }); // modré auto na príjazde, zelené pri ceste
   const on = (x, s) => [R1(x), R1(roadZ(x) + s)];
   return {
+    key: inside.key,
     supply: [x0 + 1, z1 + 3],
     spawns: [G0 - 1, G0 - 4.5, G0 + 2.5, G0 + 6].flatMap((x) => [on(x, -1.5), on(x, 1.5)]),
-    npc: [[G0 - 1, F + 1.5], [G1 + 0.9, F + 1.6], [bx - 1.2, bz - 0.6], [bx - 1.3, bz + 0.9], [bx - 0.3, bz + 1.8], [bx + 1, bz + 1.9], [bx + 2.3, bz + 1.4], [bx + 2.6, bz + 0.1]].map(([x, z]) => [R1(x), R1(z)]),
+    npc: [[G0 - 1, F + 1.5], [G1 + 0.9, F + 1.6], [bx - 1.2, bz - 0.6], [bx - 1.3, bz + 0.9], [bx - 0.3, bz + 1.8], [bx + 1, bz + 1.9], [bx + 2.3, bz + 1.4], [bx + 2.6, bz + 0.1], [G0 + 1.8, F + 3.4]].map(([x, z]) => [R1(x), R1(z)]),
   };
 }
 const overlap = (a, q) => a.min[0] < q.max[0] && a.max[0] > q.min[0] && a.min[2] < q.max[2] && a.max[2] > q.min[2];
@@ -588,7 +651,7 @@ export function osmMap(J) {
   if (J.id === 'kuzmice') for (const [id, o] of [[251693288, { h: 6, custom: 1 }], [251693401, { col: 0xe8d9b5, h: 3.6 }], [251693144, { col: 0xe0a184, h: 3.6 }], [251693336, { col: 0xcbc3b0, h: 4.5 }], [251693386, { col: 0xf2c4bb }]]) Object.assign(J.buildings.find((g) => g.id === id) || {}, o);
   if (J.pois?.baseBuildingId) for (const g of J.buildings) if (g.kind === 'other' && !g.col && polyArea(g.poly) >= 280) Object.assign(g, { kind: 'bytovka', h: Math.max(g.h, 13), roof: 'flat' });
   const baseId = J.pois?.baseBuildingId, homes = J.buildings.filter((g) => isHome(g, baseId)); // malé domy sú úkryty na každej mape z OSM
-  for (const g of J.buildings) if (!homes.includes(g)) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
+  for (const g of J.buildings) if (!homes.includes(g) && !g.custom) bldBoxes(g.poly, g.h, g.kind === 'garage' ? 'garage' : 'bld', b);
   const segs = (J.roads || []).flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i], p, r.w]));
   const roadD = (x, z) => segs.reduce((m, s) => Math.min(m, distSeg(x, z, s[0], s[1]) - s[2] / 2), 1e9);
   let houses = [];
@@ -629,14 +692,14 @@ export function osmMap(J) {
   const keep = (l) => (l || []).filter(ok);
   const spawns = keep(P.spawns);
   // vrtuľník: prvé voľné miesto v kruhoch okolo domova (nie na spawne ani pri inom vozidle)
-  if (yard) for (let i = vehicles.length; i--;) if (vehicles[i].type === 'tank' || vehicles[i].type === 'heli') vehicles.splice(i, 1); // Kuzmice: dedinská ulica bez tankov a vrtuľníkov
+  if (yard) for (let i = vehicles.length; i--;) if (vehicles[i].type === 'tank' || (vehicles[i].type === 'heli' && !vehicles[i].key)) vehicles.splice(i, 1); // Kuzmice: dedinská ulica bez tankov a vrtuľníkov
   heli: for (let d = 10; d < half && !yard; d += 5) for (let a = 0; a < 8; a++) {
     const x = Math.round(home[0] + Math.cos(a * Math.PI / 4) * d), z = Math.round(home[1] + Math.sin(a * Math.PI / 4) * d);
     if (!ok([x, z]) || blockedAt(b, x, z, 4.5) || [...vehicles, ...spawns.map(([sx, sz]) => ({ x: sx, z: sz }))].some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
     break heli;
   }
-  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, render: J };
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, key: yard?.key, render: J };
 }
 
 // ---------- Karibik: dva veľké ostrovy s letiskami (juh = tím A, sever = tím B ako otočená kópia), v strede ostrovček s pevnosťou

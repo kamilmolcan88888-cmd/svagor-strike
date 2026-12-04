@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612041947';
-import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612041947';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041947';
+import { createMusic } from './hudba.js?v=2612042155';
+import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612042155';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612042155';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -232,7 +232,8 @@ function tickClouds(dt) {
   c.needsUpdate = true;
 }
 // počasie: deň, noc (mesiac, krátka hmla), dážď (sivá obloha, čiarky dažďa okolo kamery = 1 vykreslenie)
-const RAIN_N = 500, rain = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.4, fog: false, depthWrite: false }));
+const RAIN_VOL = 0.085; // hlasitosť dažďa: tichší než predtým (0,12 ostrého šumu), aby nezakrýval reč
+const RAIN_N = 500, rain =new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.4, fog: false, depthWrite: false }));
 {
   const p = new Float32Array(RAIN_N * 12); // každá čiarka dvakrát o 20 m nad sebou, aby sa pád dal plynule opakovať
   for (let i = 0; i < RAIN_N; i++) { const x = rnd(-16, 16), y = rnd(-10, 10), z = rnd(-16, 16); p.set([x, y, z, x + 0.05, y - 0.7, z, x, y + 20, z, x + 0.05, y + 19.3, z], i * 12); }
@@ -264,7 +265,7 @@ function applyWeather(w = weather) {
   Object.assign(horror, { torch: !!H?.[8], hemi: hi, fog: col, boltAt: now + 6 });
   ash.material.color.setHex(weather === 'night' ? 0x4e5258 : 0x9c988f);
   firePoolMat.opacity = weather === 'day' ? 0.4 : 0.85;
-  if (amb) amb.rain.gain.value = weather === 'rain' ? 0.12 : 0;
+  if (amb) amb.rain.gain.value = weather === 'rain' ? RAIN_VOL : 0;
   rain.visible = weather === 'rain';
   const dark = weather !== 'day'; // lampy svietia v noci a v daždi
   for (const m of lampFx) m.visible = dark;
@@ -517,7 +518,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041947`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612042155`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -999,7 +1000,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041947`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612042155`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1021,7 +1022,7 @@ const NPC_DEF = [ // say = pevný rozhovor (replika a odpoveď); postavy sa vola
   { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
   { name: 'Dajana', top: 0x00acc1, skirt: 0x222222, hair: 0xd84315, legs: 0x2a2226 },
   { name: 'Sindy', top: 0xfdd835, skirt: 0x6a1b9a, hair: 0xeeeeee, legs: 0xd8a47a },
-  { glb: 'robotnik_vozik', name: 'Robotník', r: 0.45, say: ['n_ty3', 'n_robotnik1'] }, // celý model bez kostí (tools\vozik.py), r = polovica kolízneho boxu
+  { glb: 'robotnik_vozik', name: 'Robotník', r: 0.45, say: ['n_ty3', 'n_robotnik1'] }, // sedí na vozíku s dvoma raketometmi, kostra a klipy idle / talk / walk (tools\vozik.py), r = polovica kolízneho boxu
 ];
 function makeGirl(d) { // vymyslený model z kvádrov v štýle vojakov: lodičky, sukňa, top, vlasy; hlava a ruky zvlášť, aby sa hýbali
   const g = new THREE.Group(), head = new THREE.Group(), armL = new THREE.Group(), armR = new THREE.Group();
@@ -1052,7 +1053,7 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
 // postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
 const RIGS = {};
 function loadRig(file) { // file = modely/hra/<file>.glb; model bez klipov tu tiež prejde (stojí, mixer nič nerobí)
-  return (RIGS[file] ||= new GLTFLoader().loadAsync(`modely/hra/${file}.glb?v=2612041947`).then((gl) => {
+  return (RIGS[file] ||= new GLTFLoader().loadAsync(`modely/hra/${file}.glb?v=2612042155`).then((gl) => {
     gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
     const mixer = new THREE.AnimationMixer(gl.scene), act = {};
     for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
@@ -1121,6 +1122,31 @@ function npcSay(id, name) { // titulok + nahrávka z hlasy/ (bez efektu vysiela�
   const [who, s] = NPC_TALK[id];
   toast(`💬 ${name || who}: ${s}`);
   if (cfg.voice && voiceFiles.has(id)) voicePlay(id, false);
+}
+// robotník na vozíku: po premene žien sa otáča za najbližšou zombie a páli po nej striedavo z dvoch raketometov (rozhoduje hostiteľ, hosť dostane raketu správou).
+// Nestrieľa na zombie bližšie než 7 m od seba ani od hráča (výbuch by zranil svojich) a cez múr.
+function tickGunner(dt) {
+  const n = npcs.find((q) => q.name === 'Robotník');
+  if (!n || role === 'guest' || !MAP.turn || !Z.on || state !== 'play') return;
+  const all = [...ents.values()].filter((e) => e.alive);
+  let t = null, bd = 70;
+  for (const e of all) {
+    const d = Math.hypot(e.x - n.x, e.z - n.z);
+    if (e.isZombie && d > 7 && d < bd && !all.some((h) => !h.isZombie && Math.hypot(h.x - e.x, h.z - e.z) < 7)) { bd = d; t = e; }
+  }
+  if (!t) return;
+  n.walkT = now + 0.6; // klip pohybu: ruky a nohy pracujú, kým mieri
+  const ry = n.m.rotation.y, d = Math.atan2(n.x - t.x, n.z - t.z) - ry, turn = Math.atan2(Math.sin(d), Math.cos(d));
+  n.m.rotation.y += clamp(turn, -2.5 * dt, 2.5 * dt);
+  if (Math.abs(turn) > 0.08 || now < (n.fireT || 0)) return;
+  n.fireT = now + 0.5; // prekážku skúša dvakrát za sekundu
+  n.side = -(n.side || 1);
+  const a = [n.x + Math.cos(ry) * 0.4 * n.side - Math.sin(ry) * 0.65, 0.7, n.z - Math.sin(ry) * 0.4 * n.side - Math.cos(ry) * 0.65];
+  if (covered(a[0], a[1], a[2], t.x, t.y + 1, t.z)) return;
+  const v = [t.x - a[0], t.y + 1 - a[1], t.z - a[2]], l = Math.hypot(...v), vel = v.map((q) => r2((q / l) * VW.rocket.proj[0]));
+  n.fireT = now + 2.6;
+  launch('rocket', a, vel, me.id, null, true);
+  send({ t: 'p', k: 'rocket', a: a.map(r2), d: vel, by: me.id });
 }
 const nearNpc = () => {
   if (!me?.alive || me.inVeh) return null;
@@ -1449,6 +1475,7 @@ function useVehicle() {
   if (me.ride) { const rv = vehicles.get(me.ride); if (rv) setRide(rv, me.id, false); else me.ride = null; return; }
   const v = nearVehicle();
   if (!v) { const n = nearNpc(); if (n) talkNpc(n); else repairNear(); return; }
+  if (v.home.key && !hasKey) { toast('🔒 Zamknuté. Kľúč je niekde v dome.'); sfx('knife', 0.4); return; }
   if (role === 'guest') send({ t: 'enter', v: v.id }); else tryEnter(v, me.id);
 }
 function exitSpot(v) { // kde vystúpi hráč aj bot
@@ -2117,9 +2144,19 @@ function ambStart() {
   wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = 0.8; lg.gain.value = 220; wg.gain.value = 0.16; lfo.connect(lg).connect(wf.frequency); stop.push(lfo);
   noise().connect(wf).connect(wg).connect(out);
   for (const hz of [41, 41.7]) { const o = osc('sawtooth', hz, t, 1e6), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = 'lowpass'; lp.frequency.value = 110; g.gain.value = 0.045; o.connect(lp).connect(g).connect(out); stop.push(o); }
-  const rf = AC.createBiquadFilter(), rg = AC.createGain(); rf.type = 'highpass'; rf.frequency.value = 1800; rg.gain.value = weather === 'rain' ? 0.12 : 0;
-  noise().connect(rf).connect(rg).connect(out);
+  // dážď z troch vrstiev: mäkký šum (telo), jemné syčanie kvapiek, ktoré v poryvoch silnie a slabne, a tlmené bubnovanie po streche
+  const rg = AC.createGain(); rg.gain.value = weather === 'rain' ? RAIN_VOL : 0; rg.connect(out);
+  for (const [type, hz, q, vol, gust] of [['bandpass', 1300, 0.5, 0.55, 0], ['highpass', 5200, 0.7, 0.16, 0.13], ['lowpass', 420, 0.7, 0.5, 0.11]]) {
+    const f = AC.createBiquadFilter(), g = AC.createGain(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = vol;
+    if (gust) { const l = osc('sine', gust, t, 1e6), d = AC.createGain(); d.gain.value = vol * 0.45; l.connect(d).connect(g.gain); stop.push(l); }
+    noise().connect(f).connect(g).connect(rg);
+  }
   amb = { out, stop, rain: rg };
+}
+function ambDuck(dur) { // kým niekto hovorí, vietor a dážď stíchnu na štvrtinu
+  if (!amb) return;
+  const g = amb.out.gain, t = AC.currentTime;
+  g.cancelScheduledValues(t); g.setTargetAtTime(0.25, t, 0.08); g.setTargetAtTime(1, t + dur + 0.3, 0.35);
 }
 function ambStop() {
   if (!amb) return;
@@ -3744,7 +3781,8 @@ async function voiceLoad(id) { // nahrávku dekóduje raz a pamätá si ju
 async function voicePlay(id, radio = true) { // nahrávka znie ako z vysielačky: bez hĺbok a výšok, trocha skreslená, so šumom na začiatku
   const b = await voiceLoad(id);
   if (!b || !AC) return;
-  if (!radio) { const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(); return; } // postava pri hráčovi: čistý hlas
+  ambDuck(b.duration);
+  if (!radio) { const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1.5; s.buffer = b; s.connect(g).connect(AC.destination); s.start(); return; } // postava pri hráčovi: čistý hlas, o kus hlasnejší
   const s = AC.createBufferSource(), hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), sh = AC.createWaveShaper(), g = AC.createGain();
   hp.type = 'highpass'; hp.frequency.value = 320; lp.type = 'lowpass'; lp.frequency.value = 3400;
   sh.curve = Float32Array.from({ length: 256 }, (_, i) => Math.tanh(((i / 255) * 2 - 1) * 2.2) / Math.tanh(2.2)); g.gain.value = 1.3;
@@ -3839,6 +3877,7 @@ function fxFilter() {
 }
 // zásoby na mape: batohy (vidí a berie si ich každý sám) a zásobovacia debna v základni
 const pickups = [];
+let hasKey = false; // kľúč od vrtuľníka za domom (MAP.key)
 const bagGeo = new THREE.BoxGeometry(0.5, 0.6, 0.35);
 function addPickup(x, z, kind, once) {
   const big = kind !== 'bag', m = new THREE.Mesh(bagGeo, new THREE.MeshLambertMaterial({ color: big ? 0x3f7a3a : 0xc77a2a, emissive: big ? 0x0a2a0a : 0x3a2000 }));
@@ -3879,6 +3918,11 @@ function cycleGun() { // s bonusom „všetky zbrane“ prepína pušku na ďal�
 function makePickups() {
   clearPickups();
   if (match.mode === 'zombie' && MAP.houses?.length) { for (const [a, c, e, f] of [...MAP.houses].sort(() => Math.random() - 0.5).slice(0, 14)) addPower((a + e) / 2, (c + f) / 2); }
+  hasKey = false;
+  if (MAP.key) { // kľúč od vrtuľníka (Kuzmice: na povale nad šatníkom); každý hráč si ho musí nájsť sám
+    const p = addPickup(MAP.key[0], MAP.key[1], 'key', true);
+    p.y = MAP.key[2]; p.m.scale.set(0.7, 0.2, 0.5); p.m.position.y = p.y + 0.95; p.m.material = new THREE.MeshLambertMaterial({ color: 0xffd23a, emissive: 0xffb000, emissiveIntensity: 0.7 });
+  }
   if (MAP.supply) addPickup(MAP.supply[0], MAP.supply[1], 'supply');
   for (const [x, z] of [...MAP.spawns].sort(() => Math.random() - 0.5).slice(0, 8)) addPickup(x + 1.5, z + 1.5, 'bag');
 }
@@ -3889,7 +3933,8 @@ function tickPickups(dt) {
     p.m.visible = now >= p.at;
     p.m.rotation.y += dt * (p.kind === 'supply' ? 0 : 2);
     if (p.kind === 'power') p.m.position.y = 1 + Math.sin(now * 2.5 + p.x) * 0.12;
-    if (!p.m.visible || !me?.alive || me.inVeh || me.y > 2.5 || Math.hypot(me.x - p.x, me.z - p.z) > 1.7) continue;
+    if (!p.m.visible || !me?.alive || me.inVeh || Math.abs(me.y - (p.y || 0)) > 2.5 || Math.hypot(me.x - p.x, me.z - p.z) > 1.7) continue;
+    if (p.kind === 'key') { hasKey = true; pop('🔑 KĽÚČ OD VRTUĽNÍKA · stojí za domom'); sfx('ready', 0.7); scene.remove(p.m); pickups.splice(i, 1); continue; }
     if (p.kind === 'power') { takePower(p.pk); p.pk = PWK[(Math.random() * PWK.length) | 0]; p.m.geometry = PWI[p.pk][3]; p.m.material.color.setHex(PWI[p.pk][2]); p.m.material.emissive.setHex(PWI[p.pk][2]); p.at = now + 120; continue; }
     if (p.kind === 'drop') { cash += 250; me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('📦 +250 💰 · GRANÁTY A RAKETY'); }
     else if (p.kind === 'supply') { bag.medkit = Math.max(bag.medkit || 0, 2); bag.morf = Math.max(bag.morf || 0, 1); me.nades = (NADE[me.gk] || NADE.frag).k; me.rockets = (LNCH[me.lk] || LNCH.rpg).rk; pop('ZÁSOBY DOPLNENÉ'); }
@@ -4959,7 +5004,7 @@ function frame(t) {
   if (!paused) now += dt;
   update(dt);
   animEnts(dt);
-  animNpcs(dt); tickBoom();
+  tickGunner(dt); animNpcs(dt); tickBoom();
   animVehicles(dt);
   if (!paused) tickAirFx(dt);
   updateCamera(dt);
@@ -5169,7 +5214,7 @@ window.__game = {
     for (const k in t) t[k] = +(t[k] / n).toFixed(2);
     return { ms: t, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q: qLevel };
   },
-  get npcs() { return npcs; }, get boom() { return boom; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
+  get npcs() { return npcs; }, get boom() { return boom; }, get hasKey() { return hasKey; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
   get code() { return roomCode; }, get grid() { return GRID; }, get zPaths() { return zPaths; }, get specs() { return specs; }, pollPad, updateMateMarker, dropCrate, openTmap, hitEnt, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };
