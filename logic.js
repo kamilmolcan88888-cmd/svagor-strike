@@ -53,7 +53,7 @@ export const MAPS = {
   // epizóda Sabinov: reálne mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
   sabinov: { name: 'Sabinov – Námestie', short: 'Sabinov', info: 'skutočné centrum Sabinova', sky: 0xbcd3e6, fog: [90, 360], osm: true, ep: 'Sabinov' },
   komenskeho: { name: 'Lipany – Zombie', short: 'Lipany', info: 'celé mesto Lipany · spolu proti horde', sky: 0x9aa6ae, fog: [45, 240], osm: true, ep: 'Sabinov', zombie: true },
-  kuzmice: { name: 'Kuzmice – Karlov', short: 'Kuzmice', info: 'ulica Karlov · o 5 minút sa ženy pri kontajneroch premenia na zombie', turn: 300, extra: true, sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true, village: true },
+  kuzmice: { name: 'Kuzmice – Karlov', short: 'Kuzmice', info: 'ulica Karlov · po úvodnej scéne sa ženy pri kontajneroch premenia na zombie', turn: 20, extra: true, sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true, village: true },
 };
 
 function sklad() {
@@ -437,7 +437,7 @@ function karlovInside(o, x0, z0, x1, S) {
   add(x0 + 2.4, C1, z0 + 5.2, x0 + 3.3, C1 + 0.8, z0 + 6.1, undefined, 'crate'); add(x0 + 5.5, C1, z0 + 1, x0 + 6.3, C1 + 0.7, z0 + 1.8, undefined, 'crate'); add(x0 + 5.6, C1 + 0.7, z0 + 1.1, x0 + 6.2, C1 + 1.3, z0 + 1.7, undefined, 'crate');
   add(x0 + 6.5, C1, z0 + 7.6, x0 + 8, C1 + 0.55, z0 + 8.4, 0x5a3a26);
   add(A0 + 0.5, C1, B0 + 0.1, A0 + 1.3, C1 + 0.5, B0 + 0.8, undefined, 'crate');
-  return { key: [r(A0 + 0.9), r(B0 + 0.45), C1] };
+  return { key: [r(A0 + 0.9), r(B0 + 0.45), C1], hide: [gm(x1 - 1.8), gm(z0 + 1.8)] }; // hide = koniec chodby pri zadných dverách (sem uteká Marko)
 }
 function karlovYard(J, base, b, vehicles) {
   const [x0, z0, x1, z1] = bbox(base.poly).map((v) => Math.round(v * 10) / 10), F = z1 + 6.6, G0 = x1 - 0.7, G1 = x1 + 2.9; // F = čiara plota, G0–G1 = brána
@@ -507,7 +507,7 @@ function karlovYard(J, base, b, vehicles) {
   vehicles.push({ type: 'car', x: R1((G0 + G1) / 2), z: z1 + 3, yaw: 0, col: 0x2f3f6b }, { type: 'car', x: x0 - 3, z: R1(roadZ(x0 - 3) - 1.6), yaw: 1.898, col: 0x3f8f4a }, { type: 'car', x: R1((c0 + c1) / 2), z: R1((d0 + d1) / 2), yaw: 0, col: 0xb3262b }, { type: 'car', x: R1(G1 + 11.8), z: z1 + 3.2, yaw: 0, col: 0xf0f0f0 }); // modré auto na príjazde, zelené pri ceste
   const on = (x, s) => [R1(x), R1(roadZ(x) + s)];
   return {
-    key: inside.key,
+    key: inside.key, hide: inside.hide,
     supply: [x0 + 1, z1 + 3],
     spawns: [G0 - 1, G0 - 4.5, G0 + 2.5, G0 + 6].flatMap((x) => [on(x, -1.5), on(x, 1.5)]),
     npc: [[G0 - 1, F + 1.5], [G1 + 0.9, F + 1.6], [bx - 1.2, bz - 0.6], [bx - 1.3, bz + 0.9], [bx - 0.3, bz + 1.8], [bx + 1, bz + 1.9], [bx + 2.3, bz + 1.4], [bx + 2.6, bz + 0.1], [G0 + 1.8, F + 3.4]].map(([x, z]) => [R1(x), R1(z)]),
@@ -699,7 +699,7 @@ export function osmMap(J) {
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
     break heli;
   }
-  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, key: yard?.key, render: J };
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, key: yard?.key, hide: yard?.hide, render: J };
 }
 
 // ---------- Karibik: dva veľké ostrovy s letiskami (juh = tím A, sever = tím B ako otočená kópia), v strede ostrovček s pevnosťou

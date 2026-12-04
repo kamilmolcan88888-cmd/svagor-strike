@@ -21,7 +21,7 @@ export const NPC_TALK = {
   n_zena1:['Žena', 'Čo chceš, zlatko? Ja tu len čakám na autobus.'], n_zena2: ['Žena', 'Zombíci sem nechodia, boja sa mojej mamy.'], n_zena3: ['Žena', 'Titan je horší ako môj bývalý.'],
   n_zena4: ['Žena', 'Palo tu pozná každého, daj si pozor.'], n_zena5: ['Žena', 'Ja som nič nevidela. Nikdy.'],
   n_ty3: ['Ty', 'Zdravíčko.'], n_robotnik1: ['Robotník', 'Ty hajzel jeden, oddýchni a vypadni.'],
-  n_au_m: ['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
+  n_marko_krik: ['Marko', 'Mamííí! Ááá! Ja nechcem! Mamííí!'], n_au_m: ['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
 };
 
 export const LINES = {
