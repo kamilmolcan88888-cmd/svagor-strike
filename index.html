@@ -91,6 +91,7 @@ tr.me td { color: var(--acc); font-weight: 800; } .n { text-align: right; font-v
 .maps { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.4); font-weight: 700; font-size: 13px; }
 .chip.sel { border-color: var(--acc); color: var(--acc); background: rgba(255,176,32,.12); }
+.chip.extra { border-color: #e53935; color: #ff6b60; } /* extra mapa (Kuzmice) */
 .mm .wsel { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mm .wbtn { padding: 5px 2px; font-size: 12px; min-width: 0; }
 .mm .wbtn small { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -224,6 +225,7 @@ details, .opts { background: rgba(255,255,255,.62); }
 .mode.sel { background: rgba(255,176,32,.28); } .mode.sel b { color: #a35400; }
 .chip { background: rgba(255,255,255,.85); border-color: rgba(30,60,90,.2); color: #1d2a38; }
 .chip.sel { color: #a35400; background: rgba(255,176,32,.28); }
+.chip.extra { border-color: #c62828; color: #c62828; }
 .fields label { color: rgba(29,42,56,.8); } .fields .tick { color: #1d2a38; }
 .code { color: #d97800; } tr.me td { color: #a35400; }
 #hud, #touch, #death, #death p, #slots, #mateM span { color: #fff; }
@@ -305,7 +307,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <body>
 <canvas id="c"></canvas>
 <div id="grain"></div><div id="shade"></div>
-<div id="intro"><h1>LIPANY</h1><p id="introS"></p></div>
+<div id="intro"><h1></h1><p id="introS"></p></div>
 <div id="sub" class="hidden"></div>
 
 <div id="layout" class="hidden"><b id="laySel">Ťukni na prvok</b><span>ťahaj = presun</span><label>veľkosť <input type="range" id="laySize" min="0.5" max="2" step="0.1" value="1" disabled></label><button id="bLayDel" disabled>ODSTRÁNIŤ</button><span id="layAdd"></span><button id="bLayReset">PREDVOLENÉ</button><button id="bLayOk">ULOŽIŤ</button></div>
@@ -486,7 +488,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="rotate"><b>⟳</b>Otoč telefón na šírku</div>
 <div id="toast"></div>
 
-<script type="module" src="game.js?v=2612032155"></script>
+<script type="module" src="game.js?v=2612041232"></script>
 <script>
 setTimeout(function () { if (!window.gameReady) { var t = document.getElementById('toast'); t.textContent = 'Hra sa nenačítala – skontroluj internet a obnov stránku.'; t.classList.add('on'); } }, 12000);
 </script>

@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612032155';
-import { LINES, SPEAKERS } from './pribeh.js?v=2612032155';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612032155';
+import { createMusic } from './hudba.js?v=2612041232';
+import { LINES, SPEAKERS } from './pribeh.js?v=2612041232';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612041232';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -123,7 +123,7 @@ const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank
 const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
 const wShort = (k) => W[k]?.s || VW[k]?.s || WN[k]?.[1] || '💥';
 const DIFF = [{ err: 0.055, react: 0.8 }, { err: 0.032, react: 0.5 }, { err: 0.018, react: 0.3 }];
-const BOT_NAMES = ['Fero', 'Jožo', 'Mišo', 'Paľo', 'Ďuro', 'Ondro', 'Šimon', 'Maťo', 'Kubo', 'Tono'];
+const BOT_NAMES = ['Fero', 'Jožo', 'Mišo', 'Dušan', 'Ďuro', 'Ondro', 'Šimon', 'Maťo', 'Kubo', 'Tono'];
 const BOT_COL = [0x6f7f45, 0x8a6f4a, 0x5d6b78, 0x7a5a7a, 0x4f7a6a, 0x9a8a50, 0x6a5040, 0x50607a, 0x7a7040, 0x5a7a50];
 const CAR_COL = [0xc0392b, 0x2e86de, 0xecf0f1, 0xf1c40f, 0x27ae60, 0x34495e];
 const MATCH_TIME = 360;
@@ -446,9 +446,10 @@ function renderOsm(J, group) {
   const GOLD = 0xd9b84a, DARKW = 0x22262c, TH = J.pois?.townHall;
   const cross = (x, y, z) => { cbox(GOLD, 0.7, 0.7, 0.7, x, y, z); cbox(GOLD, 0.16, 2.2, 0.16, x, y + 1.4, z); cbox(GOLD, 1.1, 0.16, 0.16, x, y + 1.8, z); };
   for (const b of J.buildings) {
+    if (b.custom) continue; // dom postavený ručne z boxov (Karlov v Kuzmiciach)
     if (b.enter) { const o = obb(b.poly); put('rti', lam({ color: 0xa8492f }), roofGeo(o, b.h, o.W * 0.4, Math.max(0, 1 - o.W / o.L))); continue; } // dom-úkryt: steny sú boxy, tu len strecha
     const k = b.kind, hall = TH && inPoly(b.poly, TH[0], TH[1]), sacral = k === 'church' || k === 'tower';
-    const pal = k === 'bytovka' ? PANEL_COL : HOUSE_COL, col = hall ? 0xe9cf7a : k === 'garage' ? 0xffffff : sacral ? 0xf3ecd9 : k === 'industrial' ? 0xb9bec4 : pal[Math.abs(b.id) % pal.length];
+    const pal = k === 'bytovka' ? PANEL_COL : HOUSE_COL, col = b.col ?? (hall ? 0xe9cf7a : k === 'garage' ? 0xffffff : sacral ? 0xf3ecd9 : k === 'industrial' ? 0xb9bec4 : pal[Math.abs(b.id) % pal.length]);
     const tex = k === 'bytovka' ? 'panel' : k === 'garage' ? 'garage' : 'windows';
     if (sacral) put('wplain' + col, lam({ color: col }), wallGeo(b.poly, b.h)); // kostol a veža: hladká omietka, okná sú nižšie ako kvádre
     else put('w' + tex + col, lam({ map: texRep(tex, 1), color: col }), wallGeo(b.poly, b.h));
@@ -516,7 +517,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612032155`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612041232`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -804,7 +805,7 @@ function decorate(group) {
     const roadD = (x, z) => { let d = 1e9; for (const s of segs) d = Math.min(d, distSeg(x, z, s[0], s[1]) - s[2] / 2); return d; };
     let bal = 0;
     for (const b of J.buildings) {
-      if (b.kind === 'garage') continue;
+      if (b.kind === 'garage' || b.custom) continue;
       const xs = b.poly.map((p) => p[0]), zs = b.poly.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       if (b.kind === 'bytovka' && bal < 560 && Math.hypot(cx - (J.pois?.base?.[0] ?? 0), cz - (J.pois?.base?.[1] ?? 0)) < 170) { // balkóny: dosky so zábradlím na dvoch dlhých stenách panelákov, na 2. a 3. poschodí
         const es = b.poly.map((p, i) => [p, b.poly[(i + 1) % b.poly.length]]).filter(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 12).sort((a, c) => Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) - Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1])).slice(0, 2);
@@ -998,7 +999,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612032155`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612041232`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1010,11 +1011,11 @@ function loadLook(f) {
 }
 // postavy pri spawne každej mapy: Kamil a švagor z fotiek + 6 vymyslených žien z kvádrov (jedna je Lenka)
 // F / tlačidlo HOVORIŤ = ďalšia replika, pri reči sa otočí k hráčovi a hýbe rukami a hlavou; majú kolíziu (box v DYN aj RAY), po zásahu sa zapotácajú
-const GIRL_LINES = ['Čo chceš, zlatko? Ja tu len čakám na autobus.', 'Zombíci sem nechodia, boja sa mojej mamy.', 'Titan je horší ako môj bývalý.', 'Švagor tu pozná každého, daj si pozor.', 'Ja som nič nevidela. Nikdy.'];
-const NPC_DEF = [
-  { f: 'kamil', name: 'Kamil', ax: 0.24, lines: ['Čau švagor! Zombíci sú za rohom, ber zbraň.', 'Ja tu len stojím, ty strieľaj.', 'Keď to prežijeme, ideme na pivo.', 'Mier do hlavy, šetri náboje.', 'Ja som Kamil. Ten pravý.'] },
-  { f: 'svagor', name: 'Švagor', ax: 0.235, lines: ['Čo zízaš? Kapucňu nedám dole.', 'Švagor nikdy nespí.', 'Mám plán. Neprezradím ho.', 'Keď príde titan, ja nič, ja muzikant.', 'Bež, ja tu postrážim.'] },
-  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['Ahoj, ja som Lenka. Kamil mi ešte dlhuje.', 'Zombíci neplatia, tých nechcem.', 'Švagor kapucňu nedá dole ani mne.', 'Choď strieľať, budem ti držať palce.', 'Keď vyhráš, pozveš ma na kofolu.'] },
+const GIRL_LINES = ['Čo chceš, zlatko? Ja tu len čakám na autobus.', 'Zombíci sem nechodia, boja sa mojej mamy.', 'Titan je horší ako môj bývalý.', 'Palo tu pozná každého, daj si pozor.', 'Ja som nič nevidela. Nikdy.'];
+const NPC_DEF = [ // say = pevný rozhovor [kto, čo]; „A?“ a „U?“ je interný vtip; postavy sa volajú Marko (ruky vbok) a Palo (kapucňa)
+  { f: 'kamil', name: 'Marko', ax: 0.24, say: [['Ty', 'Ako sa máš?'], ['Marko', 'Brutal.']], lines: ['Čau švagor! Zombíci sú za rohom, ber zbraň.', 'Ja tu len stojím, ty strieľaj.', 'Keď to prežijeme, ideme na pivo.', 'Mier do hlavy, šetri náboje.', 'Ja som Marko. Ten pravý.'] },
+  { f: 'svagor', name: 'Palo', ax: 0.235, say: [['Palo', 'A?'], ['Ty', 'U?']], lines: ['Čo zízaš? Kapucňu nedám dole.', 'Palo nikdy nespí.', 'Mám plán. Neprezradím ho.', 'Keď príde titan, ja nič, ja muzikant.', 'Bež, ja tu postrážim.'] },
+  { name: 'Lenka', top: 0xd81b60, skirt: 0x151515, hair: 0x3b2314, legs: 0x2a2226, lines: ['Ahoj, ja som Lenka. Marko mi ešte dlhuje.', 'Zombíci neplatia, tých nechcem.', 'Palo kapucňu nedá dole ani mne.', 'Choď strieľať, budem ti držať palce.', 'Keď vyhráš, pozveš ma na kofolu.'] },
   { name: 'Jessica', top: 0x8e24aa, skirt: 0xe0e0e0, hair: 0xf1d27a, legs: 0xd8a47a },
   { name: 'Vanesa', top: 0x151515, skirt: 0xc62828, hair: 0x101010, legs: 0x1a1a1a },
   { name: 'Mery', top: 0xff7043, skirt: 0x1e3a8a, hair: 0xa0522d, legs: 0xd8a47a },
@@ -1047,6 +1048,17 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
   const g = new THREE.Group(), j = (n, x, y) => { const p = new THREE.Group(), m = look.parts[n].clone(); p.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; p.add(m); g.add(p); return p; };
   return { m: g, body: j('body', 0, 0), head: j('head', 0, 1.5), armL: j('armL', -ax, 1.42), armR: j('armR', ax, 1.42) };
 }
+// postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
+const RIGS = {};
+function loadRig(f) {
+  return (RIGS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}_rig.glb?v=2612041232`).then((gl) => {
+    gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
+    const mixer = new THREE.AnimationMixer(gl.scene), act = {};
+    for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
+    act.idle?.play();
+    return { m: gl.scene, mixer, act, cur: 'idle' };
+  }).catch(() => null));
+}
 let npcs = [], npcAt = null;
 function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn sa vyberá náhodne)
   for (const n of npcs) n.m.removeFromParent();
@@ -1055,7 +1067,7 @@ function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn
   // miesta sa vyberú hneď a v pevnom poradí (nie až keď sa načíta model), aby obaja hráči mali postavy na tom istom mieste
   const spots = [];
   NPC_DEF.forEach((d, i) => {
-    spots[i] = null;
+    spots[i] = MAP.npcSpots?.[i] || null; // mapa môže mať postavy na pevných miestach (Kuzmice: pred domom na Karlove)
     for (const r of [3, 4.5, 6, 8, 10]) for (let k = 0; k < 16 && !spots[i]; k++) {
       const a = (k / 16) * Math.PI * 2 + i * 0.8, x = h[0] + Math.cos(a) * r, z = h[1] + Math.sin(a) * r;
       if (bodyFree(BOXES, x, 0.05, z, 0.5) && !spots.some((q) => q && Math.hypot(q[0] - x, q[1] - z) < 1.3)) spots[i] = [x, z];
@@ -1066,11 +1078,12 @@ function placeNpcs(h) { // h = kde sa hráč na začiatku zápasu objavil (spawn
     const [x, z] = spots[i];
     v.m.rotation.order = 'YXZ'; v.m.position.set(x, 0, z); v.m.rotation.y = Math.atan2(x - h[0], z - h[1]); // tvárou k miestu spawnu (dopredu = -z)
     grp.add(v.m);
-    const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
+    const n = { ...v, x, z, name: d.name, lines: d.lines || GIRL_LINES, say: d.say, girl: !d.f, n: 0, talk: 0, hitT: -9, ouchT: -9, ph: i * 1.7 };
     n.box = { min: [x - 0.28, 0, z - 0.28], max: [x + 0.28, 1.8, z + 0.28], npc: n };
     npcs.push(n);
   };
-  NPC_DEF.forEach((d, i) => (d.f ? loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax))) : put(d, i, makeGirl(d))));
+  const parts = (d, i) => loadLook(d.f + '_npc').then((look) => look?.parts.armL && put(d, i, lookNpc(look, d.ax)));
+  NPC_DEF.forEach((d, i) => (d.f ? loadRig(d.f).then((rig) => (rig ? put(d, i, rig) : parts(d, i))) : put(d, i, makeGirl(d))));
 }
 function animNpcs(dt) {
   for (const n of npcs) {
@@ -1079,6 +1092,12 @@ function animNpcs(dt) {
     const t = now + n.ph, talk = now < n.talk, k = Math.min(1, dt * 6), hit = Math.max(0, n.hitT + 0.5 - now);
     if (talk && me) { const d = Math.atan2(n.x - me.x, n.z - me.z) - n.m.rotation.y; n.m.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k; }
     n.m.rotation.x = Math.sin(hit * 12) * hit * 0.5; // zásah: zapotáca sa
+    if (n.mixer) { // postava s kostrou: klipy sa prelínajú (walk zatiaľ len na skúšku cez n.walkT)
+      const want = talk ? 'talk' : n.walkT > now ? 'walk' : 'idle';
+      if (want !== n.cur && n.act[want]) { n.act[want].reset().fadeIn(0.25).play(); n.act[n.cur]?.fadeOut(0.25); n.cur = want; }
+      n.mixer.update(dt);
+      continue;
+    }
     n.head.rotation.x += ((talk ? Math.sin(t * 7) * 0.12 : 0) - n.head.rotation.x) * k;
     n.head.rotation.y += ((talk ? Math.sin(t * 2.3) * 0.3 : Math.sin(t * 0.5) * 0.15) - n.head.rotation.y) * k;
     n.armR.rotation.x += ((talk ? -0.5 + Math.sin(t * 5) * 0.45 : 0) - n.armR.rotation.x) * k;
@@ -1096,7 +1115,17 @@ const nearNpc = () => {
   for (const n of npcs) { const d = Math.hypot(n.x - me.x, n.z - me.z); if (d < bd) { bd = d; best = n; } }
   return best;
 };
-function talkNpc(n) { n.talk = now + 2.6; toast(`💬 ${n.name}: ${n.lines[n.n++ % n.lines.length]}`); }
+function talkNpc(n) {
+  n.talk = now + 2.6;
+  if (n.say) { n.say.forEach(([who, s], i) => setTimeout(() => toast(`💬 ${who}: ${s}`), i * 1300)); return; } // pevný rozhovor: replika a odpoveď
+  toast(`💬 ${n.name}: ${n.lines[n.n++ % n.lines.length]}`);
+}
+function turnGirls(zs, duo) { // Kuzmice (MAP.turn): ženy zmiznú a hostiteľ na ich mieste oživí silných zombíkov; hosť (bez zs) len schová postavy
+  const g = npcs.filter((q) => q.girl), free = (zs || []).filter((e) => !e.alive);
+  npcs = npcs.filter((q) => !q.girl);
+  g.forEach((q, i) => { q.m.removeFromParent(); if (free[i]) raise(free[i], [1, 6, 1, 2, 1, 6][i % 6], q.x, q.z, 12, duo); });
+  pop('⚠ ŽENY SA PREMENILI NA ZOMBIE', 'red'); sfx('sting');
+}
 function dress(e) {
   const f = lookFile(e);
   if (f) loadLook(f).then((look) => {
@@ -1288,7 +1317,7 @@ function resetVeh(v) {
 function makeVehicles() {
   clearVehicles();
   MAP.vehicles.forEach((d, i) => {
-    const col = d.type === 'car' ? CAR_COL[i % CAR_COL.length] : d.type === 'jet' ? 0x8a9099 : d.type === 'plane' ? 0x7d8f5a : d.type === 'bomber' ? 0x667080 : MAP.id === 'zakladna' ? 0xb59a6a : 0x5a6b3c;
+    const col = d.type === 'car' ? d.col ?? CAR_COL[i % CAR_COL.length] : d.type === 'jet' ? 0x8a9099 : d.type === 'plane' ? 0x7d8f5a : d.type === 'bomber' ? 0x667080 : MAP.id === 'zakladna' ? 0xb59a6a : 0x5a6b3c;
     const v = { id: 'v' + i, type: d.type, home: d, r: VEH_R[d.type], h: VT[d.type].h, step: VT[d.type].step, view: vehModel(d.type, col) };
     resetVeh(v);
     scene.add(v.view.g);
@@ -3376,6 +3405,7 @@ function zombieTick(dt) {
   Z.brk = Z.on ? 0 : Math.max(0, Math.ceil(Z.breakUntil - now));
   if (!Z.on) {
     if (now < Z.breakUntil) return;
+    if (MAP.turn) { Z.wave = 1; Z.on = true; Z.toSpawn = 0; turnGirls(zs, humans.length > 1); send({ t: 'turn' }); return; } // Kuzmice: žiadna horda, premenia sa ženy
     Z.wave++; Z.on = true; Z.toSpawn = 14 + Z.wave * 8 + (humans.length > 1 ? 12 : 0); // vlna 1: 22, vlna 10: 94, vlna 20: 174 zombíkov
     Z.bossDue = Z.wave % 5 === 0; // každá piata vlna: titan s družinou
     Z.dirs = pickDirs(Z.wave); // odkiaľ vlna príde (šípky na minimape)
@@ -3394,6 +3424,7 @@ function zombieTick(dt) {
     Z.next = now + Math.max(0.15, 0.7 - w * 0.04);
   }
   if (Z.toSpawn === 0 && alive === 0) {
+    if (MAP.turn) { Z.won = true; endMatch(); return; }
     Z.on = false; Z.breakUntil = now + 15;
     if (Z.wave >= WAVES) { startEvac(); return; }
     quip('wave'); pop(`VLNA ${Z.wave} PREŽITÁ`); send({ t: 'pop', s: `VLNA ${Z.wave} PREŽITÁ` });
@@ -4110,7 +4141,7 @@ async function startMatch() {
   makeVehicles();
   const zm = match.mode === 'zombie', co = match.mode === 'coop' || zm;
   if (zm) zPrep();
-  Object.assign(Z, { wave: 0, toSpawn: 0, next: 0, breakUntil: now + 12, on: false, fieldAt: 0, won: false, evac: 0, evacEnd: 0, dirs: [] });
+  Object.assign(Z, { wave: 0, toSpawn: 0, next: 0, breakUntil: now + (MAP.turn || 12), on: false, fieldAt: 0, won: false, evac: 0, evacEnd: 0, dirs: [] });
   if (zm) for (let i = 0; i < ZN; i++) addEnt({ id: 'z' + i, name: 'Zombík', team: 'Z', color: ZK[0][5], isZombie: true, respawnAt: Infinity });
   const tdm = match.mode === 'tdm', gT = tdm ? (cfg.vs ? 'B' : 'A') : co ? 'A' : 'g'; // tímy: švagor s tebou alebo proti tebe
   me = addEnt({ id: 'h', name: myName(), team: co || tdm ? 'A' : 'h', color: 0x2f7cf6, weapon: cfg.weapon, lk: cfg.launcher, gk: cfg.nade });
@@ -4180,7 +4211,7 @@ function enterPlay() {
   if (horrorOn()) { ambStart(); horror.evtAt = now + 8; showIntro(); } else ambStop();
 }
 const INTRO = { day: 'Šero. Z polí sa niečo blíži.', night: 'Noc. Svetlá na sídlisku zhasínajú.', rain: 'Búrka. Nebudeš ich počuť prichádzať.' };
-function showIntro(title = 'LIPANY', sub = INTRO[weather] || INTRO.day) { // úvodný titulok ako vo filme: čierna, nápis, pomaly sa objaví sídlisko
+function showIntro(title = (MAP.short || MAP.name).toUpperCase(), sub = (INTRO[weather] || INTRO.day).replace('na sídlisku', MAP.village ? 'v dedine' : 'na sídlisku')) { // úvodný titulok ako vo filme: čierna, nápis, pomaly sa objaví sídlisko
   const el = $('intro');
   el.querySelector('h1').textContent = title; $('introS').textContent = sub;
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
@@ -4205,7 +4236,7 @@ function showEnd() {
   $('death').classList.add('hidden');
   const list = [...ents.values()].filter((e) => !e.isZombie && (!e.reinf || e.kills || e.deaths)).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
   if (match.mode === 'zombie') { const bk = 'svagor_best_' + match.map, old = +store.getItem(bk) || 0; if (first && Z.wave > old) { store.setItem(bk, Z.wave); if (old) pop('🏅 NOVÝ REKORD · vlna ' + Z.wave); } }
-  if (match.mode === 'zombie') $('endT').textContent = Z.won ? `🏆 PREŽILI STE VŠETKÝCH ${WAVES} VĹN!` : `🧟 HORDA VÁS DOSTALA · vlna ${Z.wave}/${WAVES}`;
+  if (match.mode === 'zombie') $('endT').textContent = MAP.turn ? (Z.won ? '🏆 PREŽILI STE PREMENU NA KARLOVE!' : '🧟 ŽENY Z KARLOVA VÁS DOSTALI') : Z.won ? `🏆 PREŽILI STE VŠETKÝCH ${WAVES} VĹN!` : `🧟 HORDA VÁS DOSTALA · vlna ${Z.wave}/${WAVES}`;
   else if (match.mode === 'coop') { const [a, b] = teamKills(); $('endT').textContent = a >= b ? `VÍŤAZSTVO ŠVAGROV! ${a}:${b}` : `BOTI VYHRALI ${b}:${a}`; }
   else if (match.mode === 'tdm') { const [a, b] = teamKills(); $('endT').textContent = a === b ? `REMÍZA ${a}:${b}` : `${a > b ? '🔵 MODRÍ' : '🔴 ČERVENÍ'} VYHRALI ${Math.max(a, b)}:${Math.min(a, b)}`; }
   else $('endT').textContent = list[0] === me ? '🏆 VÍŤAZSTVO!' : `🏆 ${list[0]?.name || ''}`;
@@ -4381,6 +4412,7 @@ function onMsg(m) {
     case 'air': airstrike(m.by, m.p); break;
     case 'E': if (role === 'guest') { Z.won = !!m.won; Z.wave = +m.wave || Z.wave; showEnd(); } break;
     case 'full': netFail('Hra je už plná.'); break;
+    case 'turn': if (role === 'guest') turnGirls(); break;
     case 'pop': if (role === 'guest') { const s = String(m.s).slice(0, 64); pop(s, 'red'); if (/^VLNA \d+( ·|$)/.test(s)) sfx('sting'); } break;
     case 'drop': if (role === 'guest' && Array.isArray(m.p) && m.p.length === 2 && m.p.every(Number.isFinite)) supplyDrop(m.p); break;
     case 'ping': if (Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite)) { showPing(...m.p); pop('📍 ŠVAGOR OZNAČIL MIESTO'); sfx('ready', 0.5); } break;
@@ -4598,7 +4630,7 @@ function hud(dt) {
   else if (match.mode === 'zombie') {
     if (Z.brk > 0 && Z.wave > paidWave) { paidWave = Z.wave; cash += 100; pop('+100 💰 ZA VLNU'); offerPerks(); } // prestávka = výplata a výber výhody
     if (!Z.brk && perkPick.length) closePerks();
-    setText('sc', `VLNA ${Z.wave}/${WAVES}  ·  🧟 ${Z.left}  ·  💰 ${cash}`);
+    setText('sc', (MAP.turn ? '' : `VLNA ${Z.wave}/${WAVES}  ·  `) + `🧟 ${Z.left}  ·  💰 ${cash}`);
     tickMission();
   }
   else if (match.mode === 'coop') { const [a, b] = teamKills(); setText('sc', `ŠVAGRI ${a} : ${b} BOTI`); }
@@ -4610,6 +4642,7 @@ function hud(dt) {
   }
   const tl = Math.max(0, Math.ceil(timeLeft));
   if (match.mode === 'zombie' && Z.evac > 0) { const [ex, ez] = evacSpot(); setText('timer', `🚁 evakuácia ${Z.evac} s · vrtuľník ${Math.round(Math.hypot(me.x - ex, me.z - ez))} m`); }
+  else if (match.mode === 'zombie' && MAP.turn) setText('timer', Z.brk > 0 ? `ženy sa premenia o ${Math.floor(Z.brk / 60)}:${String(Z.brk % 60).padStart(2, '0')}` : 'ženy sa premenili · zastreľ ich');
   else if (match.mode === 'zombie') setText('timer', (Z.brk > 0 ? `ďalšia vlna o ${Z.brk} s` : Z.dirs?.length ? 'útok: ' + dirText(Z.dirs).toLowerCase() : 'horda útočí') + missionText());
   else setText('timer', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')} · do ${match.mode === 'coop' || match.mode === 'tdm' ? match.limit * 2 : match.limit} zabití`);
   $('uavon').classList.toggle('hidden', now >= uavUntil);
@@ -4886,7 +4919,7 @@ function renderMenu() {
   const maps = Object.keys(MAPS).filter((k) => !MAPS[k].hidden && (cfg.mode === 'zombie' || !MAPS[k].zombie)).sort((a, b) => (cfg.mode === 'zombie' ? !!MAPS[b].zombie - !!MAPS[a].zombie : 0));
   if (!maps.includes(cfg.map)) { cfg.map = maps[0]; saveCfg(); }
   for (const b of document.querySelectorAll('#modes .mode')) b.classList.toggle('sel', b.dataset.mode === cfg.mode);
-  $('mapChips').innerHTML = maps.map((k) => `<button class="chip${k === cfg.map ? ' sel' : ''}" data-map="${k}" aria-pressed="${k === cfg.map}" title="${esc(MAPS[k].name)}">${esc(MAPS[k].short || MAPS[k].name)}</button>`).join('');
+  $('mapChips').innerHTML = maps.map((k) => `<button class="chip${k === cfg.map ? ' sel' : ''}${MAPS[k].extra ? ' extra' : ''}" data-map="${k}" aria-pressed="${k === cfg.map}" title="${esc(MAPS[k].name)}">${esc(MAPS[k].short || MAPS[k].name)}</button>`).join('');
   for (const el of document.querySelectorAll('.fields [data-modes]')) el.classList.toggle('hidden', !el.dataset.modes.split(' ').includes(cfg.mode));
   $('botsL').textContent = cfg.mode === 'zombie' ? 'Spojenci' : 'Boti'; // v horde sú boti na tvojej strane
   refreshCfgInputs();
