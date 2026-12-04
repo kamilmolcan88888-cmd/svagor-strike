@@ -501,7 +501,39 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 <div id="rotate"><b>⟳</b>Otoč telefón na šírku</div>
 <div id="toast"></div>
 
-<script type="module" src="game.js?v=2612042304"></script>
+<div id="lock" style="position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;background:#0d1117;font:16px system-ui;color:#e6edf3">
+  <form id="lockF" style="display:flex;flex-direction:column;gap:12px;width:min(320px,86vw);text-align:center">
+    <b style="font-size:22px">🔒 CALL OF ŠVAGOR</b>
+    <label for="lockIn">Hra je len pre pozvaných. Zadaj kód:</label>
+    <input id="lockIn" autocomplete="off" autocapitalize="characters" spellcheck="false" style="padding:12px;font:20px monospace;text-align:center;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#fff;text-transform:uppercase">
+    <button style="padding:12px;font:600 16px system-ui;border:0;border-radius:8px;background:#2ea043;color:#fff">VSTÚPIŤ</button>
+    <span id="lockMsg" role="alert" style="min-height:20px;color:#ff7b72"></span>
+  </form>
+</div>
+<script type="module">
+// zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
+const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
+async function unlock(code) {
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612042341')).arrayBuffer());
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
+  // hra beží z pamäte, preto jej súbory vedľa (hudba.js, pribeh.js, logic.js) dostanú celú adresu
+  await import(URL.createObjectURL(new Blob([src.replaceAll("from './", "from '" + new URL('.', location.href).href)], { type: 'text/javascript' })));
+}
+async function tryCode(code, quiet) {
+  el('lockMsg').textContent = quiet ? '' : 'Overujem…';
+  try { await unlock(code); localStorage.setItem(KEY, code.trim().toUpperCase()); el('lock').style.display = 'none'; }
+  catch (e) { // OperationError = kód nesedí; iná chyba = hra sa nenačítala
+    localStorage.removeItem(KEY); el('lock').style.display = 'flex';
+    el('lockMsg').textContent = quiet ? '' : e.name === 'OperationError' ? 'Nesprávny kód.' : 'Hru sa nepodarilo načítať, skús obnoviť stránku.';
+    el('lockIn').focus();
+  }
+}
+el('lockF').addEventListener('submit', (e) => { e.preventDefault(); if (el('lockIn').value.trim()) tryCode(el('lockIn').value); });
+const saved = localStorage.getItem(KEY);
+if (saved) tryCode(saved, true); else { el('lock').style.display = 'flex'; el('lockIn').focus(); }
+</script>
 <script>
 setTimeout(function () { if (!window.gameReady) { var t = document.getElementById('toast'); t.textContent = 'Hra sa nenačítala – skontroluj internet a obnov stránku.'; t.classList.add('on'); } }, 12000);
 </script>
