@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMusic } from './hudba.js?v=2612042155';
-import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612042155';
-import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612042155';
+import { createMusic } from './hudba.js?v=2612042304';
+import { LINES, SPEAKERS, NPC_TALK } from './pribeh.js?v=2612042304';
+import { near, MAPS, VEH_R, buildMap, buildGrid, findPath, randomFree, moveBody, rayBox, rayMap, bodyFree, withExtra, flowField, flowStep, rayHit, rayExit, blockedAt, inPoly, distSeg, openSpots, onLand, waterGrid, ISLANDS, carveBox, addBox, indexBoxes, ringSpots } from './logic.js?v=2612042304';
 
 const $ = (id) => document.getElementById(id);
 // úložisko: ak ho prehliadač blokuje (súkromný režim, prísne nastavenia, vstavané prehliadače), hra beží s dočasnou pamäťou namiesto pádu
@@ -518,7 +518,7 @@ async function loadMap(id) {
   if (MAP?.id === id) return;
   let data;
   if (MAPS[id].osm) {
-    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612042155`)).json(); }
+    try { data = mapData[id] ||= await (await fetch(`${id}.json?v=2612042304`)).json(); }
     catch { toast('Mapa sa nenačítala, dávam Mestečko'); id = 'mesto'; if (MAP?.id === id) return; }
   }
   if (mapGroup) { scene.remove(mapGroup); mapGroup.traverse((o) => o.geometry?.dispose()); }
@@ -1000,7 +1000,7 @@ function makeSoldier(color, zombie, look) {
 const LOOKS = {}, SLEEVE = { kamil: 0x56585b, svagor: 0xb4b2aa };
 const lookFile = (e) => (e.isBot || e.isZombie || e.npc ? null : /kamil/i.test(e.name) ? 'kamil' : 'svagor');
 function loadLook(f) {
-  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612042155`).then((gl) => {
+  return (LOOKS[f] ||= new GLTFLoader().loadAsync(`modely/hra/${f}.glb?v=2612042304`).then((gl) => {
     const parts = {};
     let map;
     gl.scene.traverse((o) => { if (o.isMesh) { parts[o.name] = o; map = o.material.map; } });
@@ -1053,7 +1053,7 @@ function lookNpc(look, ax) { // AI model (tools\postava.py ... npc): diely v kĺ
 // postava s kostrou (tools\kostra.py): jeden diel, 22 kostí, klipy idle / talk / walk; keď súbor nie je, ostáva model z dielov
 const RIGS = {};
 function loadRig(file) { // file = modely/hra/<file>.glb; model bez klipov tu tiež prejde (stojí, mixer nič nerobí)
-  return (RIGS[file] ||= new GLTFLoader().loadAsync(`modely/hra/${file}.glb?v=2612042155`).then((gl) => {
+  return (RIGS[file] ||= new GLTFLoader().loadAsync(`modely/hra/${file}.glb?v=2612042304`).then((gl) => {
     gl.scene.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color, side: THREE.DoubleSide }); o.castShadow = true; o.frustumCulled = false; } }); // kosti hýbu vrcholmi mimo pôvodného obalu
     const mixer = new THREE.AnimationMixer(gl.scene), act = {};
     for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
@@ -1124,21 +1124,37 @@ function npcSay(id, name) { // titulok + nahrávka z hlasy/ (bez efektu vysiela�
   if (cfg.voice && voiceFiles.has(id)) voicePlay(id, false);
 }
 // robotník na vozíku: po premene žien sa otáča za najbližšou zombie a páli po nej striedavo z dvoch raketometov (rozhoduje hostiteľ, hosť dostane raketu správou).
-// Nestrieľa na zombie bližšie než 7 m od seba ani od hráča (výbuch by zranil svojich) a cez múr.
+// Nestrieľa na zombie bližšie než 1,5 m od seba (výbuch mu neublíži), bližšie než 7 m od hráča (výbuch by ho zranil) a cez múr.
+function npcMove(n, x, z) { // posunie postavu aj jej kolízny box
+  const r = (n.box.max[0] - n.box.min[0]) / 2;
+  n.x = x; n.z = z; n.m.position.set(x, 0, z);
+  n.box.min[0] = x - r; n.box.max[0] = x + r; n.box.min[2] = z - r; n.box.max[2] = z + r;
+}
 function tickGunner(dt) {
   const n = npcs.find((q) => q.name === 'Robotník');
   if (!n || role === 'guest' || !MAP.turn || !Z.on || state !== 'play') return;
   const all = [...ents.values()].filter((e) => e.alive);
-  let t = null, bd = 70;
+  let t = null, bd = 150, shot = false; // cieľ: najbližšia zombie, na ktorú sa dá strieľať; keď taká nie je, ide aspoň za najbližšou
   for (const e of all) {
-    const d = Math.hypot(e.x - n.x, e.z - n.z);
-    if (e.isZombie && d > 7 && d < bd && !all.some((h) => !h.isZombie && Math.hypot(h.x - e.x, h.z - e.z) < 7)) { bd = d; t = e; }
+    if (!e.isZombie) continue;
+    const d = Math.hypot(e.x - n.x, e.z - n.z), ok = d >= 1.5 && d < 70 && !all.some((h) => !h.isZombie && Math.hypot(h.x - e.x, h.z - e.z) < 7);
+    if (ok === shot ? d < bd : ok) { bd = d; t = e; shot = ok; }
   }
   if (!t) return;
-  n.walkT = now + 0.6; // klip pohybu: ruky a nohy pracujú, kým mieri
+  n.walkT = now + 0.6; // klip pohybu: ruky a nohy pracujú, kým mieri a jazdí
   const ry = n.m.rotation.y, d = Math.atan2(n.x - t.x, n.z - t.z) - ry, turn = Math.atan2(Math.sin(d), Math.cos(d));
   n.m.rotation.y += clamp(turn, -2.5 * dt, 2.5 * dt);
-  if (Math.abs(turn) > 0.08 || now < (n.fireT || 0)) return;
+  const go = bd > 6 ? 1 : 0; // ide na vozíku za zombie, kým nie je na 6 m; prekážku skúsi obísť šikmo
+  if (go && Math.abs(turn) < 0.6) { // (shortcut: bez hľadania cesty, za roh domu sa nedostane)
+    const free = (x, z) => bodyFree(BOXES, x, 0.2, z, 0.5) && !all.some((h) => Math.hypot(h.x - x, h.z - z) < 1.2) && !npcs.some((q) => q !== n && Math.hypot(q.x - x, q.z - z) < 1.1)
+      && ![...vehicles.values()].some((v) => { const b = vehBox(v); return v.y < 4 && x > b.min[0] - 0.5 && x < b.max[0] + 0.5 && z > b.min[2] - 0.5 && z < b.max[2] + 0.5; });
+    for (const o of [0, 0.9, -0.9]) {
+      const x = n.x - Math.sin(ry + o) * 2.4 * go * dt, z = n.z - Math.cos(ry + o) * 2.4 * go * dt;
+      if (free(x, z)) { npcMove(n, x, z); break; }
+    }
+  }
+  if (now > (n.netT || 0)) { n.netT = now + 0.25; send({ t: 'rob', p: [n.x, n.z, n.m.rotation.y].map(r2) }); } // hosť vidí, kde robotník je
+  if (Math.abs(turn) > 0.08 || now < (n.fireT || 0) || !shot) return;
   n.fireT = now + 0.5; // prekážku skúša dvakrát za sekundu
   n.side = -(n.side || 1);
   const a = [n.x + Math.cos(ry) * 0.4 * n.side - Math.sin(ry) * 0.65, 0.7, n.z - Math.sin(ry) * 0.4 * n.side - Math.cos(ry) * 0.65];
@@ -4526,6 +4542,7 @@ function onMsg(m) {
     case 'E': if (role === 'guest') { Z.won = !!m.won; Z.wave = +m.wave || Z.wave; showEnd(); } break;
     case 'full': netFail('Hra je už plná.'); break;
     case 'turn': if (role === 'guest') turnGirls(); break;
+    case 'rob': { const n = npcs.find((q) => q.name === 'Robotník'); if (n && role === 'guest') { npcMove(n, m.p[0], m.p[1]); n.m.rotation.y = m.p[2]; n.walkT = now + 0.6; } break; }
     case 'pop': if (role === 'guest') { const s = String(m.s).slice(0, 64); pop(s, 'red'); if (/^VLNA \d+( ·|$)/.test(s)) sfx('sting'); } break;
     case 'drop': if (role === 'guest' && Array.isArray(m.p) && m.p.length === 2 && m.p.every(Number.isFinite)) supplyDrop(m.p); break;
     case 'ping': if (Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite)) { showPing(...m.p); pop('📍 ŠVAGOR OZNAČIL MIESTO'); sfx('ready', 0.5); } break;
@@ -5214,7 +5231,7 @@ window.__game = {
     for (const k in t) t[k] = +(t[k] / n).toFixed(2);
     return { ms: t, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q: qLevel };
   },
-  get npcs() { return npcs; }, get boom() { return boom; }, get hasKey() { return hasKey; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
+  get npcs() { return npcs; }, get boom() { return boom; }, get hasKey() { return hasKey; }, get now() { return now; }, talkNpc, ents, vehicles, input, projs, bullets, get bag() { return bag; }, useItem, get me() { return me; }, get state() { return state; }, get role() { return role; }, get conn() { return conn; }, get timeLeft() { return timeLeft; },
   sim(sec) { for (let i = 0; i < sec * 30; i++) { now += 1 / 30; update(1 / 30); animEnts(1 / 30); animVehicles(1 / 30); updateCamera(1 / 30); } }, // rýchla simulácia na testy
   get code() { return roomCode; }, get grid() { return GRID; }, get zPaths() { return zPaths; }, get specs() { return specs; }, pollPad, updateMateMarker, dropCrate, openTmap, hitEnt, useStreak, useVehicle, get streaks() { return streakReady; }, get map() { return MAP; }, get aim() { return aimPt; }, hitVeh, get samples() { return SAMPLES; }, sfx,
 };
