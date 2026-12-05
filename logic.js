@@ -664,6 +664,7 @@ export function osmMap(J) {
     J.trees.push([-326.6, 151.7], [-303.5, 161.8]); // smrek pri dome a smrek v lososovom dvore
   }
   sceneryBoxes(J.scn, b);
+  for (const [x, z] of J.poles || []) if (!blockedAt(b, x, z, 0.4)) b.push({ ...B(x - 0.13, 0, z - 0.13, x + 0.13, 8, z + 0.13, 'pillar'), c: 0x6b5236 }); // drevené stĺpy elektrického vedenia (skutočné polohy z OSM)
   for (const [x, z] of J.trees) b.push({ ...B(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25, 'trunk'), hide: 1 });
   const P = J.pois || {};
   if (P.plagueColumn) { const [x, z] = P.plagueColumn; b.push(B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'concrete'), B(x - 0.35, 1.2, z - 0.35, x + 0.35, 8, z + 0.35, 'pillar')); }
