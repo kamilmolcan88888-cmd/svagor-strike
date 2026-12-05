@@ -300,6 +300,7 @@ body.horror #pop div { color: #e6e1d8; font-family: Georgia, 'Times New Roman', 
 body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.75), 0 2px 0 #000; }
 #toast { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.88); padding: 10px 16px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; max-width: 90vw; }
 #toast.on { opacity: 1; }
+body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; right: 0; height: 11vh; background: #000; z-index: 40; pointer-events: none; } body.cine::before { top: 0; } body.cine::after { bottom: 0; } /* filmové pruhy pri záverečnej animácii */
 @media (max-height: 480px) { #end .panel.narrow { padding: 8px 14px; gap: 4px; } #end h1, #endT { font-size: 20px; margin: 0; } #endTab td, #endTab th { padding: 1px 6px; font-size: 12px; } #endS { font-size: 12px; } #bAgain, #bEndMenu { position: sticky; bottom: 0; padding: 8px; } } /* telefón na šírku: tlačidlá konca hry nesmú zostať pod okrajom */
 #place { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); max-width: 46vw; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; letter-spacing: .02em; text-align: center; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-height: 480px) { #pause .panel.narrow { padding: 8px 14px; gap: 5px; } #pause h2 { order: -3; margin: 0; font-size: 18px; } #bResume { order: -2; padding: 8px; } #bQuit { order: -1; padding: 6px; } } /* telefón na šírku: POKRAČOVAŤ je hneď hore, nastavenia pod ním sa dajú posúvať */
@@ -519,7 +520,7 @@ body.horror #pop div.red { color: #d3201b; text-shadow: 0 0 18px rgba(190,0,0,.7
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612050853')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612051027')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
