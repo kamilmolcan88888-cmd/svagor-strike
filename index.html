@@ -16,9 +16,9 @@ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElemen
 </script>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-  "peerjs": "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm"
+  "three": "./lib/three.module.js",
+  "three/addons/": "./lib/addons/",
+  "peerjs": "./lib/peerjs.min.js"
 } }
 </script>
 <style>
@@ -314,8 +314,8 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 <canvas id="c"></canvas>
 <div id="grain"></div><div id="shade"></div>
 <div id="intro"><h1></h1><p id="introS"></p></div>
-<div id="cutW" class="hidden" style="position:fixed;inset:0;z-index:150;background:#000">
-  <video id="cut" src="video/premena.mp4" muted playsinline preload="auto" style="width:100%;height:100%;object-fit:contain"></video>
+<div id="cutW" class="hidden" style="position:fixed;inset:0;z-index:150;background:#000;transition:opacity .5s">
+  <video id="cut" src="video/premena.mp4" muted playsinline preload="none" style="width:100%;height:100%;object-fit:contain"></video>
   <button id="cutSkip" style="position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));padding:10px 16px;font:600 15px system-ui;color:#fff;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.5);border-radius:8px">PRESKOČIŤ ▸</button>
   <div id="cutTap" class="hidden" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 22px system-ui;color:#fff;pointer-events:none">▶ Ťukni pre prehratie</div>
 </div>
@@ -520,7 +520,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612051033')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612051248')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
@@ -541,6 +541,7 @@ const saved = localStorage.getItem(KEY);
 if (saved) tryCode(saved, true); else { el('lock').style.display = 'flex'; el('lockIn').focus(); }
 </script>
 <script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); // hra aj bez internetu
 setTimeout(function () { if (!window.gameReady) { var t = document.getElementById('toast'); t.textContent = 'Hra sa nenačítala – skontroluj internet a obnov stránku.'; t.classList.add('on'); } }, 12000);
 </script>
 </body>
