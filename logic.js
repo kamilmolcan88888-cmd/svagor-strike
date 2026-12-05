@@ -491,8 +491,6 @@ function karlovYard(J, base, b, vehicles) {
   for (let x = G1 + 9.2; x < G1 + 15; x += 0.9) add(R1(x), 0, F - 0.75, R1(x) + 0.6, 2.4, F - 0.2, 'hedge', 0x2f6b3a);
   add(G1 + 14.2, 0, F + 1.2, G1 + 14.5, 9, F + 1.5, 'pillar', PO); add(G1 + 13.6, 8.3, F + 1.3, G1 + 15.1, 8.42, F + 1.4, 'pillar', PO);
   for (let x = x0 - 2, i = 0; x < x1 + 1; x += 2, i++) { const z = R1(roadZ(x) + 4.6); add(x, 0, z, x + 2, i % 3 === 1 ? 1.6 : 1.1, z + 0.8, 'hedge', i % 3 === 1 ? 0xd8cf5a : 0x3f8a3a); }
-  const lx = x1 + 3.5, lz = R1(roadZ(lx) + 4.4);
-  for (let i = 0; i < 3; i++) add(lx + i * 0.4, i * 0.5, lz, lx + 3 - i * 0.4, i * 0.5 + 0.5, lz + 1.2, 'low', i % 2 ? 0x9a6a42 : 0x8a5a3a);
   add(x0 - 5.7, 0, F + 0.3, x0 - 5.5, 0.5, F + 7.5, 'concrete', GREY); add(x0 - 5.65, 0.5, F + 0.3, x0 - 5.58, 1.4, F + 7.5, 'low', WOOD);
   for (let x = G1; x < G1 + 15; x += 3) { add(x, 0, F, x + 0.4, 1.5, F + 0.4, 'low', SALMON); add(x + 0.4, 0, F + 0.1, x + 3, 0.5, F + 0.3, 'low', SALMON); add(x + 0.4, 0.5, F + 0.17, x + 3, 1.3, F + 0.23, 'low', METAL); }
   for (const d of [0, 0.7]) add(x0 + 2 + d, 0, F + 1, x0 + 2.25 + d, 9, F + 1.25, 'pillar', 0x6b4a2f); // dvojitý drevený stĺp
@@ -508,6 +506,7 @@ function karlovYard(J, base, b, vehicles) {
   const on = (x, s) => [R1(x), R1(roadZ(x) + s)];
   return {
     key: inside.key, hide: inside.hide,
+    start: [-308.5, 179.5, 0.89, 0.05], // [x, z, otočenie, sklon]: miesto a pohľad kamery z úvodného videa (pri konci živého plota oproti domu); odmerané porovnaním záberov
     supply: [x0 + 1, z1 + 3],
     spawns: [G0 - 1, G0 - 4.5, G0 + 2.5, G0 + 6].flatMap((x) => [on(x, -1.5), on(x, 1.5)]),
     npc: [[G0 - 1, F + 1.5], [G1 + 0.9, F + 1.6], [bx - 1.2, bz - 0.6], [bx - 1.3, bz + 0.9], [bx - 0.3, bz + 1.8], [bx + 1, bz + 1.9], [bx + 2.3, bz + 1.4], [bx + 2.6, bz + 0.1], [G0 + 1.8, F + 3.4]].map(([x, z]) => [R1(x), R1(z)]),
@@ -699,7 +698,7 @@ export function osmMap(J) {
     vehicles.push({ type: 'heli', x, z, yaw: yaw0 });
     break heli;
   }
-  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, key: yard?.key, hide: yard?.hide, render: J };
+  return { half, boxes: b, spawns: spawns.length ? spawns : [home], vehicles: vehicles.filter((v) => v.type === 'mg' || ok([v.x, v.z])), zombieSpawns: keep(P.zombieSpawns), playerSpawns: keep(P.playerSpawns).length ? keep(P.playerSpawns) : spawns.slice(0, 8), base: P.base || null, supply, houses, props, npcSpots: yard?.npc, key: yard?.key, hide: yard?.hide, start: yard?.start, render: J };
 }
 
 // ---------- Karibik: dva veľké ostrovy s letiskami (juh = tím A, sever = tím B ako otočená kópia), v strede ostrovček s pevnosťou
