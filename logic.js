@@ -28,6 +28,11 @@ function arena(half, floor, wallH, floorPad = 0) {
   ];
 }
 
+// gyroskop mobilu: rýchlosť otáčania okolo osí telefónu (°/s) a natočenie obrazovky (0/90/180/270) → [doľava, hore] v rad/s
+export function gyroRate(alpha, beta, angle) {
+  const a = (angle * Math.PI) / 180, k = Math.PI / 180, dz = (v) => (Math.abs(v) < 1.5 ? 0 : v * k); // pod 1,5 °/s je to chvenie ruky, nie mierenie
+  return [dz(beta * Math.cos(a) + alpha * Math.sin(a)), dz(alpha * Math.cos(a) - beta * Math.sin(a))];
+}
 export function blockedAt(boxes, x, z, r) {
   return near(boxes, x - r, z - r, x + r, z + r).some((b) => b.max[1] > 0.3 && b.min[1] < 2.5 && x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2]);
 }

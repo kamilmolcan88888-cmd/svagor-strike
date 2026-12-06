@@ -436,6 +436,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
       <span>Citlivosť</span><input type="range" min="0.3" max="2.5" step="0.1" data-cfg="sens" data-num>
       <span>Veľkosť tlačidiel</span><input type="range" min="0.7" max="1.5" step="0.1" data-cfg="btn" data-num>
       <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Mierenie nakláňaním mobilu</span><input type="checkbox" data-cfg="gyro">
       <span>Automatické prebíjanie</span><input type="checkbox" data-cfg="autoReload">
       <span>Navigačná šípka</span><input type="checkbox" data-cfg="navArrow">
       <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
@@ -484,6 +485,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
       <span>Hudba</span><input type="range" min="0" max="1" step="0.1" data-cfg="music" data-num>
       <span>Dabing</span><input type="checkbox" data-cfg="voice">
       <span>Auto-streľba</span><input type="checkbox" data-cfg="autoFire">
+      <span>Mierenie nakláňaním mobilu</span><input type="checkbox" data-cfg="gyro">
       <span>Automatické prebíjanie</span><input type="checkbox" data-cfg="autoReload">
       <span>Navigačná šípka</span><input type="checkbox" data-cfg="navArrow">
       <span>Cesty zombíkov</span><input type="checkbox" data-cfg="paths">
@@ -523,7 +525,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612061146')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612061437')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
