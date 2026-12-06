@@ -98,7 +98,8 @@ export const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, 
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
   mag: ['Väčší zásobník', '📦', 200, '+50 % nábojov v hlavnej zbrani, max 2×'], box: ['Debna so zbraňou', '🎁', 150, 'náhodná hlavná zbraň'],
 };
-export const STANDS = [['r870', 250], ['m249', 400], ['pkm', 500], ['m82', 600]]; // stojany so zbraňou pri základni (len proti horde): zbraň, cena
+export const LOCK = 200; // zamknutý dom-úkryt (len proti horde): cena za odomknutie bonusu, platí sa raz za dom
+export const STANDS =[['r870', 250], ['m249', 400], ['pkm', 500], ['m82', 600]]; // stojany so zbraňou pri základni (len proti horde): zbraň, cena
 export const ZN = 64, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
 export const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], drone: ['Dron', '🚀 DRON'], kamikaze: ['Kamikadze dron', '🛸 KAMIKADZE'], bio: ['Jedovatý plyn', '☣ PLYN'], nfire: ['Zápalný granát', '🔥'], napalm: ['Napalm', '🔥 NAPALM'], atom: ['Atómovka', '☢ ATÓMOVKA'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 export const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';

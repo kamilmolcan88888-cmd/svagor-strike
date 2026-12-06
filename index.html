@@ -143,6 +143,9 @@ body.padon #touch, body.padon #slots, body.padon #bUse.sbtn.touchonly { display:
 #uavon { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 132px; width: 118px; text-align: center; font-size: 11px; font-weight: 900; color: var(--ok); letter-spacing: .1em; text-shadow: 0 1px 2px #000; }
 #streaks { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); display: flex; gap: 10px; }
 .sbtn { pointer-events: auto; padding: 6px 9px; border-radius: 9px; border: 1.5px solid var(--acc); background: rgba(255,176,32,.22); font-weight: 900; font-size: 11.5px; letter-spacing: .05em; text-shadow: 0 1px 2px #000; animation: pulse .8s infinite alternate; }
+#cut.shake { animation: cutShake .12s linear infinite; }
+@keyframes cutShake { 25% { transform: translate(5px, -3px) scale(1.02); } 75% { transform: translate(-5px, 3px) scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { #cut.shake { animation: none; } }
 @keyframes pulse { to { background: rgba(255,176,32,.55); } }
 #top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 900; text-shadow: 0 2px 3px #000; }
 #sc { font-size: 14px; letter-spacing: .03em; background: rgba(0,0,0,.4); padding: 3px 11px; border-radius: 8px; white-space: nowrap; }
@@ -520,7 +523,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612051913')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612061146')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
