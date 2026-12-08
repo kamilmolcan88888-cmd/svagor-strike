@@ -21,7 +21,14 @@ export const NPC_TALK = {
   n_zena1:['Žena', 'Čo chceš, zlatko? Ja tu len čakám na autobus.'], n_zena2: ['Žena', 'Zombíci sem nechodia, boja sa mojej mamy.'], n_zena3: ['Žena', 'Titan je horší ako môj bývalý.'],
   n_zena4: ['Žena', 'Palo tu pozná každého, daj si pozor.'], n_zena5: ['Žena', 'Ja som nič nevidela. Nikdy.'],
   n_ty3: ['Ty', 'Zdravíčko.'], n_robotnik1: ['Robotník', 'Ty hajzel jeden, oddýchni a vypadni.'],
-  n_au_m: ['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
+  n_palo3: ['Palo', 'Nič mi nie je. Len ma niečo škrablo pri potoku.'], n_robotnik2: ['Robotník', 'A na ten stĺp dole na ulici nesiahaj, poistky zas blbnú.'], // kampaň Kuzmice: náznak na misie 4 a 5
+  n_marko6a: ['Marko', 'Bež hore po ten kľúč! Ja držím dvere!'], n_marko6b: ['Marko', 'Dlho to nevydržím!'], n_marko6c: ['Marko', 'Dvere praskajú! Rýchlo!'], // misia 6
+  n_marko8a: ['Marko', 'Motor sa ešte len točí! Udržte ich od vrtuľníka!'], // misia 8
+  n_lenka7a:['Lenka', 'Haló! Som tu, v dome! Neodchádzajte bez mňa!'], n_lenka7b: ['Lenka', 'Vedela som, že prídeš. Idem za tebou.'], // misia 7
+  // kampaň Kuzmice, misia 5: Palo v dome
+  n_palo5a: ['Marko', 'Palo? Čo ti je? Daj dole tú kapucňu.'], n_palo5b: ['Palo', 'Nedám. Pohrýzlo ma to pri potoku. Pred tromi dňami.'],
+  n_palo5c: ['Palo', 'Ja som to sem priniesol. Prepáč.'], n_palo5d: ['Palo', 'Kľúč od vrtuľníka je na povale. Choďte. Hneď.'],
+  n_au_m:['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
 };
 
 export const LINES = {
