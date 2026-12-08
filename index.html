@@ -402,9 +402,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
       <button id="bSet" class="gear" aria-label="Nastavenia ovládania, zvuku a grafiky">⚙</button>
     </header>
     <nav id="modes" class="modes" aria-label="Režim hry">
-      <button class="mode" data-mode="zombie"><i>🧟</i><b>Horda</b><small>20 vĺn a titan</small></button>
-      <button class="mode" data-mode="tdm"><i>⚔️</i><b>Tímy</b><small>modrí a červení</small></button>
-      <button class="mode" data-mode="coop"><i>🤝</i><b>Švagri</b><small>spolu proti botom</small></button>
+      <button class="mode" data-mode="zombie"><i>🧟</i><b>Kampaň</b><small>Posledná noc na Karlove</small></button>
     </nav>
     <div class="mm-body">
       <section class="opts" aria-label="Nastavenia zápasu">
@@ -525,7 +523,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612081623')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612081738')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
