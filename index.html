@@ -6,10 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Call of Švagor">
+<meta name="apple-mobile-web-app-title" content="Kuzmice Survival Z">
 <meta name="theme-color" content="#0b0f14">
 <link rel="manifest" href="manifest.json">
-<title>Call of Švagor</title>
+<title>Kuzmice Survival Z</title>
 <script>
 // staré prehliadače bez importmap (Safari < 16.4, Firefox < 108) hru nespustia: ukáž pruh namiesto prázdnej obrazovky
 if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) addEventListener('DOMContentLoaded', function () { document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;left:0;right:0;top:0;z-index:99;padding:8px 12px;background:#b3261e;color:#fff;font:14px system-ui;text-align:center">Ak sa hra nespustí, aktualizuj prehliadač (Safari 16.4+, Chrome 96+, Firefox 108+, Edge 96+).</div>'); });
@@ -261,7 +261,12 @@ body:not(.touch) #bLayout, body:not(.touch) #bLayoutM { display: none; }
 #love div { font-size: 64px; animation: loveBeat .7s infinite alternate; }
 @keyframes loveIn { 0% { opacity: 0; } 15%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes loveBeat { to { transform: scale(1.25) translateY(-14px); } }
-#bag, #talk { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
+.trees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .trees > div { display: grid; gap: 5px; align-content: start; } .trees .tree { font-size: 14px; }
+.ibtn.sk { font-size: 11px; } .ibtn.sk.own { border-color: var(--ok); opacity: 1; } .ibtn.sk:not(:disabled) { border-color: var(--acc); box-shadow: 0 0 10px rgba(255,176,32,.45); }
+div#skills { z-index: 12; } /* nad menu (.screen má 10); div# prebije spoločné pravidlo s batohom nižšie */
+#skills .panel.narrow { width: min(640px, 100%); max-height: calc(100% - 4px); overflow-y: auto; }
+#bSkill { font-size: 15px; white-space: nowrap; padding: 0; }
+#bag, #talk, #skills { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 10px; }
 #bagGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
 .ibtn { padding: 6px 4px; border-radius: 9px; border: 2px solid rgba(255,255,255,.15); background: rgba(255,255,255,.08); font-weight: 800; font-size: 12px; }
 .ibtn b { display: block; font-size: 22px; } .ibtn i { color: var(--acc); font-style: normal; } .ibtn small { display: block; font-weight: 500; opacity: .7; font-size: 10px; }
@@ -382,6 +387,9 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 <div id="love" class="hidden"><div>❤️ 💗 ❤️</div><p>… o chvíľu neskôr …</p></div>
 
 <div id="perks" class="hidden"></div>
+<div id="skills" class="hidden">
+  <div class="panel narrow"><h2>🌳 ZRUČNOSTI <button id="skillX" class="big" style="width:auto;float:right;padding:4px 12px">✕</button></h2><p id="skillHead" class="help"></p><div id="skillTrees" class="trees"></div><p class="help">XP získaš za zabitia, splnené časti misií a koniec hry. Každá úroveň dá 1 bod; v strome sa odomyká zhora nadol. Zručnosti platia od ďalšieho zápasu.</p></div>
+</div>
 <div id="tmap" class="hidden">
   <div id="tmapB">
     <canvas id="tmapC" width="10" height="10"></canvas>
@@ -397,8 +405,9 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 <div id="menu" class="screen hidden">
   <div class="mm">
     <header class="mm-top">
-      <h1 class="logo">CALL OF<span>ŠVAGOR</span></h1>
+      <h1 class="logo">KUZMICE<span>SURVIVAL Z</span></h1>
       <div class="who"><input id="name" maxlength="12" placeholder="Tvoje meno" autocomplete="off"><p id="rank" class="help"></p></div>
+      <button id="bSkill" class="gear" aria-label="Strom zručností">🌳</button>
       <button id="bSet" class="gear" aria-label="Nastavenia ovládania, zvuku a grafiky">⚙</button>
     </header>
     <nav id="modes" class="modes" aria-label="Režim hry">
@@ -415,12 +424,12 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
           <label data-modes="tdm coop ffa gun">Obtiažnosť<select data-cfg="diff" data-num><option value="0">Ľahká</option><option value="1">Stredná</option><option value="2">Ťažká</option></select></label>
           <label data-modes="tdm coop ffa">Limit zabití<select data-cfg="limit" data-num><option>10</option><option>20</option><option>30</option></select></label>
           <label class="tick" data-modes="zombie tdm coop"><input type="checkbox" data-cfg="ff">Friendly fire</label>
-          <label class="tick" data-modes="tdm"><input type="checkbox" data-cfg="vs">Švagor v súperovom tíme</label>
+          <label class="tick" data-modes="tdm"><input type="checkbox" data-cfg="vs">Parťák v súperovom tíme</label>
         </div>
       </section>
       <section class="acts">
         <button id="bSolo" class="big hot">HRAŤ SÁM</button>
-        <button id="bHost" class="big">HRAŤ SO ŠVAGROM</button>
+        <button id="bHost" class="big">HRAŤ S PARŤÁKOM</button>
         <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Kód" autocomplete="off"><button id="bJoin" class="big">PRIPOJIŤ SA</button></div>
       </section>
     </div>
@@ -454,10 +463,10 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 
 <div id="nameS" class="screen">
   <div class="panel narrow">
-    <h1 class="logo">CALL OF<span>ŠVAGOR</span></h1>
+    <h1 class="logo">KUZMICE<span>SURVIVAL Z</span></h1>
     <h2>AKO SA VOLÁŠ?</h2>
     <input id="nameIn" maxlength="12" placeholder="Tvoje meno" autocomplete="off">
-    <p class="help" id="nameErr">Meno uvidí aj švagor. Povinné.</p>
+    <p class="help" id="nameErr">Meno uvidí aj parťák. Povinné.</p>
     <button id="bName" class="big hot">POKRAČOVAŤ</button>
   </div>
 </div>
@@ -467,7 +476,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
     <h2 id="lobT">Kód hry</h2>
     <div id="lobCode" class="code">····</div>
     <p id="lobMap" class="help"></p>
-    <button id="bShare" class="big hot">📤 POSLAŤ ŠVAGROVI</button>
+    <button id="bShare" class="big hot">📤 POSLAŤ PARŤÁKOVI</button>
     <p id="lobS"></p>
     <button id="bStart" class="big">▶ ŠTART</button>
     <button id="bBack" class="big">Späť</button>
@@ -523,7 +532,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612081738')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612131227')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));

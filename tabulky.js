@@ -1,4 +1,4 @@
-// Call of Švagor — tabuľky: zbrane, vozidlá, zombíci, obchod. Len údaje a čisté funkcie, nič z prehliadača (testuje ich test.mjs).
+// Kuzmice Survival Z — tabuľky: zbrane, vozidlá, zombíci, obchod. Len údaje a čisté funkcie, nič z prehliadača (testuje ich test.mjs).
 // ---------- zbrane, vozidlá, nastavenia ----------
 // v = úsťová rýchlosť (m/s), fall = [odkiaľ, pokiaľ, najmenší násobok] poškodenia podľa vzdialenosti, pen = prieraznosť 0–1
 export const W = {
@@ -100,9 +100,24 @@ export const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, 
 };
 export const SIEGE = [18, 10, 25, 360]; // kampaň Kuzmice, nápor na dom: zombíkov sólo, navyše vo dvojici, sekúnd na prípravu, peniaze na barikády (3 × 120)
 export const FUSE = [8, 3, 5]; // kampaň Kuzmice, poistky: sekúnd pri stĺpe, do koľkých metrov sa ráta, najviac zombíkov naraz v tme
+export const STORE = [14, 6, 18, 300]; // kampaň Kuzmice, obchod: zombíkov sólo, navyše vo dvojici, do koľkých metrov od obchodu sa útok spustí, odmena 💰 každému
+export const BENZ = [3, 3, 6, 6]; // kampaň Kuzmice, agregát: kanistrov v garážach, do koľkých metrov od agregátu sa tankuje, sekúnd tankovania, najviac zombíkov naraz v tme
 export const HOLD = [60, 6, 12]; // kampaň Kuzmice, Marko drží dvere: koľko sekúnd vydržia, najviac zombíkov naraz dovtedy, koľko ich vtrhne, keď padnú
 export const LENKA = [4, 10]; // kampaň Kuzmice, Lenka: najviac zombíkov naraz počas jej záchrany, do koľkých metrov od vrtuľníka musí byť pri štarte
 export const START = [40, 10]; // kampaň Kuzmice, Svitanie: koľko sekúnd štartuje motor vrtuľníka, najviac zombíkov naraz počas štartu
+// zručnosti: XP dávajú úrovne (úroveň L od LEVEL·L·(L+1) XP: 50, 150, 300, 500…), každá úroveň = 1 bod; v strome sa odomyká zhora nadol
+// [kľúč, názov, ikona, [[zručnosť, popis, účinok, hodnota], …]]; účinky: dmg = poškodenie +, rel = čas nabíjania ×, arm = zranenia ×, regen = život za s +, spd = pohyb ×, cash = peniaze na štart, vest = vesta na štart,
+// cheap = ceny v obchode ×, mag = zásobník +, bag = predmet do batohu (5. položka = ktorý), loot = peniaze za zabitie +, xp = získané XP +
+export const LEVEL = 25;
+export const STAGE_XP = 15; // kampaň: XP za každú splnenú časť misie
+export const TREES = [
+  ['strelec', 'Strelec', '🎯', [['Pevná ruka', 'poškodenie +6 %', 'dmg', 0.06], ['Rýchle prsty', 'nabíjanie −10 %', 'rel', 0.9], ['Ostré oko', 'poškodenie +6 %', 'dmg', 0.06], ['Cvik zo strelnice', 'nabíjanie −10 %', 'rel', 0.9], ['Kuzmická muška', 'poškodenie +10 %', 'dmg', 0.1]]],
+  ['prezitie', 'Prežitie', '❤️', [['Hrubá koža', 'zranenia −6 %', 'arm', 0.94], ['Tuhý koreň', 'život +1 za sekundu', 'regen', 1], ['Dedinský pancier', 'zranenia −6 %', 'arm', 0.94], ['Domáca slivovica', 'život +1 za sekundu', 'regen', 1], ['Vesta od Marka', 'začínaš s vestou', 'vest', 1]]],
+  ['svagor', 'Gazda', '💰', [['Úspory', '+100 💰 na začiatku', 'cash', 100], ['Ľahké nohy', 'pohyb +5 %', 'spd', 1.05], ['Výplata', '+150 💰 na začiatku', 'cash', 150], ['Behač', 'pohyb +5 %', 'spd', 1.05], ['Gazdova kasa', '+250 💰 na začiatku', 'cash', 250]]],
+  ['technik', 'Technik', '🔧', [['Zľava u známeho', 'obchod −10 %', 'cheap', 0.9], ['Väčší zásobník', 'náboje v hlavnej zbrani +25 %', 'mag', 0.25], ['Dobrá cena', 'obchod −10 %', 'cheap', 0.9], ['Zásobník navyše', 'náboje v hlavnej zbrani +25 %', 'mag', 0.25], ['Kamarát zo železiarstva', 'obchod −15 %', 'cheap', 0.85]]],
+  ['zdravotnik', 'Zdravotník', '🩹', [['Lekárnička navyše', '+1 🩹 do batohu', 'bag', 1, 'medkit'], ['Morffilum', '+1 💉 do batohu', 'bag', 1, 'morf'], ['Baterka v tme', '+1 🥽 nočné videnie', 'bag', 1, 'nocne'], ['Druhá lekárnička', '+1 🩹 do batohu', 'bag', 1, 'medkit'], ['Poľná nemocnica', '+2 🩹 do batohu', 'bag', 2, 'medkit']]],
+  ['lovec', 'Lovec', '🏹', [['Odmena', 'peniaze za zabitie +15 %', 'loot', 0.15], ['Skúsený', 'XP +10 %', 'xp', 0.1], ['Lovecká odmena', 'peniaze za zabitie +15 %', 'loot', 0.15], ['Veterán', 'XP +10 %', 'xp', 0.1], ['Lovec trofejí', 'peniaze za zabitie +25 %', 'loot', 0.25]]],
+];
 export const LOCK = 200; // zamknutý dom-úkryt (len proti horde): cena za odomknutie bonusu, platí sa raz za dom
 export const STANDS =[['r870', 250], ['m249', 400], ['pkm', 500], ['m82', 600]]; // stojany so zbraňou pri základni (len proti horde): zbraň, cena
 export const ZN = 64, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)

@@ -23,7 +23,9 @@ export const NPC_TALK = {
   n_ty3: ['Ty', 'Zdravíčko.'], n_robotnik1: ['Robotník', 'Ty hajzel jeden, oddýchni a vypadni.'],
   n_palo3: ['Palo', 'Nič mi nie je. Len ma niečo škrablo pri potoku.'], n_robotnik2: ['Robotník', 'A na ten stĺp dole na ulici nesiahaj, poistky zas blbnú.'], // kampaň Kuzmice: náznak na misie 4 a 5
   n_marko6a: ['Marko', 'Bež hore po ten kľúč! Ja držím dvere!'], n_marko6b: ['Marko', 'Dlho to nevydržím!'], n_marko6c: ['Marko', 'Dvere praskajú! Rýchlo!'], // misia 6
-  n_marko8a: ['Marko', 'Motor sa ešte len točí! Udržte ich od vrtuľníka!'], // misia 8
+  n_obchod0: ['Marko', 'Volala predavačka z obchodu. Zamkla sa vnútri a sú okolo nej. Treba ísť!'], n_obchod1: ['Predavačka', 'Tu som! Držte ich od dverí!'], // misia Obchod
+  n_obchod2: ['Predavačka', 'Zlatí ste. Prúd zas vypadol – Marko má doma agregát, ale bez benzínu. Kanistre sú v garážach.'], n_agregat: ['Marko', 'Agregát beží! Máme zase svetlo.'], // misia Benzín
+  n_marko8a:['Marko', 'Motor sa ešte len točí! Udržte ich od vrtuľníka!'], // misia 8
   n_lenka7a:['Lenka', 'Haló! Som tu, v dome! Neodchádzajte bez mňa!'], n_lenka7b: ['Lenka', 'Vedela som, že prídeš. Idem za tebou.'], // misia 7
   // kampaň Kuzmice, misia 5: Palo v dome
   n_palo5a: ['Marko', 'Palo? Čo ti je? Daj dole tú kapucňu.'], n_palo5b: ['Palo', 'Nedám. Pohrýzlo ma to pri potoku. Pred tromi dňami.'],
