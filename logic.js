@@ -35,7 +35,7 @@ export function blockedAt(boxes, x, z, r) {
 // ---------- mapy ----------
 export const MAPS = {
   // jediná mapa = jedna kampaň; ďalšie kampane pribudnú ako ďalšie mapy z OpenStreetMap (data/*.json, tools/osm_to_map.py)
-  kuzmice: { name: 'Kuzmice – Karlov', short: 'Kuzmice', info: 'kampaň Posledná noc na Karlove · 8 misií', turn: 20, extra: true, sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true, village: true },
+  kuzmice: { name: 'Kuzmice – Karlov', short: 'Kuzmice', info: 'kampaň Posledná noc na Karlove · 10 misií', turn: 20, extra: true, sky: 0x9aa6ae, fog: [45, 240], osm: true, zombie: true, village: true },
 };
 
 // ---------- reálne mapy z OSM ----------
