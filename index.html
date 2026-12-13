@@ -280,6 +280,9 @@ body.touch #ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: 
 #death { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: radial-gradient(ellipse, rgba(60,0,0,.2), rgba(30,0,0,.65)); }
 #death h2 { font-size: 36px; color: var(--bad); font-style: italic; text-shadow: 0 3px 0 #000; }
 #death p { margin: 0; text-shadow: 0 1px 2px #000; }
+.quote { max-width: min(560px, 92vw); margin: 6px auto; font-size: 15px; line-height: 1.4; text-align: center; }
+.quote:empty { display: none; }
+.quote small { display: block; margin-top: 4px; opacity: .75; font-size: 13px; }
 #death .wsel { width: min(520px, 94vw); grid-template-columns: repeat(6, 1fr); max-height: 38vh; overflow-y: auto; }
 #rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: #0b0f14; font-weight: 800; font-size: 20px; text-align: center; padding: 30px; }
 #rotate b { font-size: 60px; }
@@ -370,6 +373,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 <div id="death" class="hidden">
   <h2>ELIMINÁCIA</h2>
   <p id="deathBy"></p>
+  <p id="deathQ" class="quote"></p>
   <p class="help">Vyber zbraň na ďalší život</p>
   <div class="wsel"></div>
   <p id="deathT"></p>
@@ -510,6 +514,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 <div id="end" class="screen hidden">
   <div class="panel narrow">
     <h2 id="endT"></h2>
+    <p id="endQ" class="quote"></p>
     <table id="endTab"></table>
     <p id="endS"></p>
     <button id="bAgain" class="big hot">ODVETA</button>
@@ -533,7 +538,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612131241')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612131504')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));

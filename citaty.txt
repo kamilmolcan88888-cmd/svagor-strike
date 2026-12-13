@@ -1,0 +1,63 @@
+# Citáty o smrti: hra ukáže náhodný (zakaždým iný), keď zomrieš alebo keď sa skončí kampaň.
+# Jeden citát na riadok v tvare: text — autor. Riadky s mriežkou na začiatku sa preskočia. Pridávať a mazať sa dá ľubovoľne.
+Smrť sa nás netýka: kým sme my, nie je ona, a keď príde ona, nie sme už my. — Epikuros
+Zbabelci zomierajú mnohokrát pred svojou smrťou, statočný okúsi smrť len raz. — William Shakespeare, Julius Caesar
+Byť či nebyť, to je otázka. — William Shakespeare, Hamlet
+Zomrieť, zaspať, nič viac. — William Shakespeare, Hamlet
+Ostatné je mlčanie. — William Shakespeare, Hamlet
+Život je len chodiaci tieň, úbohý herec, čo na javisku chvíľu vyvádza a potom ho už nik nepočuje. — William Shakespeare, Macbeth
+Kým odkladáme, život beží. — Seneca
+Každý deň umierame. — Seneca
+Život je ako divadelná hra: nezáleží na tom, ako dlho trvá, ale ako dobre bola zahraná. — Seneca
+Smrť je vyslobodenie a koniec všetkých bolestí. — Seneca
+Celý život sa treba učiť žiť, a čo ťa prekvapí ešte viac, celý život sa treba učiť zomierať. — Seneca
+Nekonaj tak, akoby si mal žiť desaťtisíc rokov. Smrť visí nad tebou. — Marcus Aurelius
+Alexander Macedónsky aj jeho mulicu po smrti stihol ten istý osud. — Marcus Aurelius
+Čoskoro na všetko zabudneš a čoskoro všetci zabudnú na teba. — Marcus Aurelius
+Musím zomrieť. Musím aj nariekať? — Epiktetos
+Už je čas odísť, ja zomrieť, vy žiť. Kto z nás ide k lepšiemu, nevie nikto, iba boh. — Sokrates
+Kritón, dlhujeme Asklépiovi kohúta. — Sokrates, posledné slová
+Nikoho nenazývaj šťastným, kým nezomrie. — Solón
+Celý život filozofa je príprava na smrť. — Cicero
+Nikto nie je taký starý, aby si nemyslel, že prežije ešte rok. — Cicero
+Bledá smrť klope rovnakou nohou na chatrče chudobných aj na veže kráľov. — Horácius
+Užívaj dňa a zajtrajšku ver čo najmenej. — Horácius
+Celý nezomriem. — Horácius
+Každému je určený jeho deň. — Vergílius
+Zdravím ťa, cisár, idúci na smrť ťa pozdravujú. — gladiátori v Ríme
+Vráť sa so štítom, alebo na ňom. — sparťanské matky
+Príď si po ne. — Leonidas pri Termopylách
+Aký umelec so mnou hynie! — Nero, posledné slová
+Beda, myslím, že sa stávam bohom. — Vespasián, posledné slová
+Ak som svoju úlohu zahral dobre, tlieskajte. — Augustus, posledné slová
+Neruš moje kruhy! — Archimedes
+Pamätaj na smrť. — latinské príslovie Memento mori
+Smrť je istá, hodina neistá. — latinské príslovie
+Dnes mne, zajtra tebe. — nápis na starých cintorínoch
+Čím si ty, bol som ja. Čím som ja, budeš ty. — nápis na starom náhrobku
+Prach si a na prach sa obrátiš. — Kniha Genezis
+Všetko má svoj čas: čas narodiť sa aj čas umrieť. — Kazateľ
+Smrť, kde je tvoje víťazstvo? Smrť, kde je tvoj osteň? — apoštol Pavol
+Ešte nepoznáme život, ako by sme mohli poznať smrť? — Konfucius
+Cesta samuraja je smrť. — Hagakure
+Nikdy sa nepýtaj, komu zvonia do hrobu: zvonia tebe. — John Donne
+Smrť, ty zomrieš. — John Donne
+Ľudia sa boja smrti ako deti tmy. — Francis Bacon
+Filozofovať znamená učiť sa zomierať. — Michel de Montaigne
+Ako dobre strávený deň prináša pokojný spánok, tak dobre strávený život prináša pokojnú smrť. — Leonardo da Vinci
+Na tomto svete nie je nič isté okrem smrti a daní. — Benjamin Franklin
+Ľutujem len, že mám pre svoju vlasť iba jeden život. — Nathan Hale
+Teraz nie je čas robiť si nových nepriateľov. — Voltaire na smrteľnej posteli
+Viac svetla! — Johann Wolfgang Goethe, posledné slová
+Boh mi odpustí, to je jeho remeslo. — Heinrich Heine, posledné slová
+Zomrieť nie je nič. Strašné je nežiť. — Victor Hugo, Bedári
+Smrť nie je nič, ale žiť porazený a bez slávy znamená zomierať každý deň. — Napoleon Bonaparte
+Pretože som nemohla zastaviť pre Smrť, láskavo zastavila ona pre mňa. — Emily Dickinsonová
+Správy o mojej smrti sú silne prehnané. — Mark Twain
+Buď odíde tá tapeta, alebo ja. — Oscar Wilde, posledné slová
+Pomôžte mi hore. Dolu sa už postarám sám. — Thomas More na popravisku
+Svätá prostota! — Ján Hus na hranici
+Čo ma nezabije, to ma posilní. — Friedrich Nietzsche
+Smrť nie je udalosť života. Smrť sa nežije. — Ludwig Wittgenstein
+Ži, akoby si mal zajtra zomrieť. Uč sa, akoby si mal žiť večne. — Mahátma Gándhí
+Proti smrti niet lieku. — ľudové príslovie

@@ -83,6 +83,8 @@ export const VW = {
   hmg: { n: 'Guľomet', s: 'HMG', rate: 0.09, dmg: 38, spread: 0.01, snd: 'ar' },
   spit: { n: 'Kyselina', s: '🤮', proj: [22, 6, 2.6, 20, 0.16], snd: 'knife', acid: true },
   planegun: { n: 'Guľomety', s: '🛩', rate: 0.075, dmg: 15, spread: 0.018, snd: 'ar' },
+  turak: { n: 'Privarený samopal', s: '🔫', rate: 0.1, dmg: 22, spread: 0.03, snd: 'ar' }, // veže z kufríkov (TUR)
+  sonic: { n: 'Nadzvuková raketa', s: '☄', proj: [420, 0, 9, 450, 0.22], snd: 'rocket' },
   bomb: { n: 'Bomby', s: '💣 BOMBA', rate: 0.45, proj: [0, 9.8, 10, 240, 0.5], snd: 'knife', drop: true, life: 14 }, // padá s rýchlosťou lietadla
 };
 export const ZK = [ // druhy zombíkov: meno, životy, rýchlosť, úder, mierka, farba; 4 = titan (boss vysoký ako 4 poschodia)
@@ -98,7 +100,14 @@ export const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, 
   armor: ['Pancier', '🦺', 200, '−40 % zranení do smrti'], dmg: ['Silnejšie náboje', '🔥', 300, '+25 % poškodenie, max 3×'],
   mag: ['Väčší zásobník', '📦', 200, '+50 % nábojov v hlavnej zbrani, max 2×'], box: ['Debna so zbraňou', '🎁', 150, 'náhodná hlavná zbraň'],
 };
-export const SIEGE = [18, 10, 25, 360]; // kampaň Kuzmice, nápor na dom: zombíkov sólo, navyše vo dvojici, sekúnd na prípravu, peniaze na barikády (3 × 120)
+export const SIEGE = [18, 10, 180, 360]; // kampaň Kuzmice, nápor na dom: zombíkov sólo, navyše vo dvojici, sekúnd na prípravu (aj pred výpadkom prúdu), peniaze na barikády (3 × 120)
+// kufrík s vežou od robotníka: názov, znak, cena, dosah m, s medzi výstrelmi, zásobník, s nabíjania, zbraň (VW), otáčanie rad/s, popis
+export const TUR = {
+  ak: ['Privarený samopal', '🔫', 300, 45, 0.1, 75, 3, 'turak', 6, 'AK-47 privarený k železnej konštrukcii, veľký bubnový zásobník'],
+  rak: ['Raketomety 4×', '🚀', 600, 70, 0.25, 4, 5, 'rocket', 3, 'štyri raketomety: salva, potom nabíjanie'],
+  sonic: ['Nadzvukové rakety', '☄', 1000, 220, 0, 1, 2.5, 'sonic', 2, 'obrovský dosah, presné, nezostreliteľné, veľký výbuch'],
+};
+export const TURCAB = [80, 6]; // dĺžka kábla do zásuvky m, najviac veží jedného hráča
 export const FUSE = [8, 3, 5]; // kampaň Kuzmice, poistky: sekúnd pri stĺpe, do koľkých metrov sa ráta, najviac zombíkov naraz v tme
 export const STORE = [14, 6, 18, 300]; // kampaň Kuzmice, obchod: zombíkov sólo, navyše vo dvojici, do koľkých metrov od obchodu sa útok spustí, odmena 💰 každému
 export const BENZ = [3, 3, 6, 6]; // kampaň Kuzmice, agregát: kanistrov v garážach, do koľkých metrov od agregátu sa tankuje, sekúnd tankovania, najviac zombíkov naraz v tme

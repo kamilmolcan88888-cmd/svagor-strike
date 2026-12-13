@@ -9,7 +9,7 @@ export const SPEAKERS = {
   'Desiatnik Lukáč': { c: '#9be07a', p: 1.15, r: 1.05 },
 };
 
-// rozhovory postáv pri spawne (Marko, Palo, ženy): id → [kto, čo]; hlasy/<id>.mp3 robí tools\dabing-hlas.ps1; „A?“ a „U?“ je interný vtip
+// rozhovory postáv pri spawne (Marko, Palo, ženy): id → [kto, čo]; hlasy/<id>.mp3 robí tools\dabing.py (neurónové hlasy Lukáš a Viktória); „A?“ a „U?“ je interný vtip
 export const NPC_TALK = {
   n_ty1: ['Ty', 'Ako sa máš?'], n_marko1: ['Marko', 'Brutal.'],
   n_palo1: ['Palo', 'A?'], n_ty2: ['Ty', 'U?'], n_palo2: ['Palo', 'Ale musím ti niečo povedať. Oddýchni.'],
@@ -22,6 +22,7 @@ export const NPC_TALK = {
   n_zena4: ['Žena', 'Palo tu pozná každého, daj si pozor.'], n_zena5: ['Žena', 'Ja som nič nevidela. Nikdy.'],
   n_ty3: ['Ty', 'Zdravíčko.'], n_robotnik1: ['Robotník', 'Ty hajzel jeden, oddýchni a vypadni.'],
   n_palo3: ['Palo', 'Nič mi nie je. Len ma niečo škrablo pri potoku.'], n_robotnik2: ['Robotník', 'A na ten stĺp dole na ulici nesiahaj, poistky zas blbnú.'], // kampaň Kuzmice: náznak na misie 4 a 5
+  n_robotnik3: ['Robotník', 'Kufríky s vežami. Položíš, sám sa rozloží, kábel strčíš do zásuvky v kuchyni a máš pokoj.'], // obchod s vežami
   n_marko6a: ['Marko', 'Bež hore po ten kľúč! Ja držím dvere!'], n_marko6b: ['Marko', 'Dlho to nevydržím!'], n_marko6c: ['Marko', 'Dvere praskajú! Rýchlo!'], // misia 6
   n_obchod0: ['Marko', 'Volala predavačka z obchodu. Zamkla sa vnútri a sú okolo nej. Treba ísť!'], n_obchod1: ['Predavačka', 'Tu som! Držte ich od dverí!'], // misia Obchod
   n_obchod2: ['Predavačka', 'Zlatí ste. Prúd zas vypadol – Marko má doma agregát, ale bez benzínu. Kanistre sú v garážach.'], n_agregat: ['Marko', 'Agregát beží! Máme zase svetlo.'], // misia Benzín
