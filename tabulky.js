@@ -4,26 +4,14 @@
 export const W = {
   ak47: { n: 'AK-47', s: 'AK-47', dmg: 31, head: 2.2, leg: 0.75, rate: 0.1, mag: 30, rel: 2.4, hip: 0.022, ads: 0.004, move: 0.014, pel: 1, rec: 0.014, zoom: 1.35, spd: 0.97, v: 715, fall: [35, 120, 0.7], pen: 0.7, snd: 'ak' },
   m16: { n: 'M16', s: 'M16', dmg: 28, head: 2.2, leg: 0.75, rate: 0.078, mag: 30, rel: 2.2, hip: 0.018, ads: 0.0025, move: 0.012, pel: 1, rec: 0.01, zoom: 1.4, spd: 1, v: 950, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
+  uzi: { n: 'UZI', s: 'UZI', dmg: 19, head: 1.8, leg: 0.8, rate: 0.1, mag: 32, rel: 1.9, hip: 0.024, ads: 0.009, move: 0.005, pel: 1, rec: 0.008, zoom: 1.15, spd: 1.1, v: 400, fall: [12, 45, 0.55], pen: 0.25, snd: 'smg' },
   mp5: { n: 'MP5', s: 'MP5', dmg: 20, head: 1.8, leg: 0.8, rate: 0.067, mag: 30, rel: 1.8, hip: 0.02, ads: 0.007, move: 0.005, pel: 1, rec: 0.007, zoom: 1.2, spd: 1.08, v: 400, fall: [15, 50, 0.6], pen: 0.3, snd: 'smg' },
-  p90: { n: 'P90', s: 'P90', dmg: 18, head: 1.7, leg: 0.8, rate: 0.06, mag: 50, rel: 2.6, hip: 0.022, ads: 0.008, move: 0.005, pel: 1, rec: 0.006, zoom: 1.2, spd: 1.1, v: 715, fall: [18, 60, 0.6], pen: 0.5, snd: 'smg' },
-  scorpion: { n: 'Scorpion EVO', s: 'EVO', dmg: 19, head: 1.7, leg: 0.8, rate: 0.055, mag: 30, rel: 1.7, hip: 0.026, ads: 0.009, move: 0.005, pel: 1, rec: 0.008, zoom: 1.15, spd: 1.12, v: 370, fall: [12, 40, 0.55], pen: 0.25, snd: 'smg' },
-  svd: { n: 'SVD Dragunov', s: 'SVD', dmg: 70, head: 2.5, chest: 1.45, leg: 0.8, rate: 0.45, mag: 10, rel: 2.8, hip: 0.06, ads: 0, move: 0.03, pel: 1, rec: 0.05, zoom: 4, spd: 0.94, v: 830, fall: [100, 300, 0.85], pen: 0.85, snd: 'sniper' },
-  r870: { n: 'Remington 870', s: '870', dmg: 16, head: 1.3, leg: 0.8, rate: 0.85, mag: 6, rel: 2.4, hip: 0.07, ads: 0.05, move: 0, pel: 9, rec: 0.05, zoom: 1.15, spd: 1.03, v: 400, fall: [8, 25, 0.3], pen: 0.1, snd: 'shotgun' },
-  // ťažké guľomety (podľa skutočných: kadencia, zásobník, rýchlosť); pomalé nabíjanie a chôdza, veľký zásobník
-  m249: { n: 'M249 SAW', s: 'M249', dmg: 26, head: 2, leg: 0.75, rate: 0.07, mag: 100, rel: 5.6, hip: 0.03, ads: 0.009, move: 0.018, pel: 1, rec: 0.011, zoom: 1.5, spd: 0.88, v: 915, fall: [40, 150, 0.75], pen: 0.6, snd: 'ar' },
-  pkm: { n: 'PKM', s: 'PKM', dmg: 34, head: 2.1, leg: 0.75, rate: 0.092, mag: 100, rel: 6.2, hip: 0.032, ads: 0.01, move: 0.02, pel: 1, rec: 0.017, zoom: 1.5, spd: 0.86, v: 825, fall: [50, 170, 0.75], pen: 0.8, snd: 'ak' },
-  m60: { n: 'M60', s: 'M60', dmg: 36, head: 2.1, leg: 0.75, rate: 0.109, mag: 100, rel: 6.5, hip: 0.034, ads: 0.011, move: 0.022, pel: 1, rec: 0.019, zoom: 1.5, spd: 0.85, v: 853, fall: [50, 170, 0.75], pen: 0.8, snd: 'ak' },
-  mg42: { n: 'MG 42', s: 'MG42', dmg: 29, head: 2, leg: 0.75, rate: 0.05, mag: 50, rel: 5.2, hip: 0.04, ads: 0.013, move: 0.024, pel: 1, rec: 0.014, zoom: 1.4, spd: 0.87, v: 755, fall: [35, 120, 0.7], pen: 0.65, snd: 'ak' },
-  // ostreľovačky: jedna rana do hrude zabije (M82 prestrelí aj stenu), pomalé zatváranie závěru
-  m24: { n: 'M24 SWS', s: 'M24', dmg: 110, head: 2.5, chest: 1.3, leg: 0.8, rate: 1.3, mag: 5, rel: 3.2, hip: 0.08, ads: 0, move: 0.04, pel: 1, rec: 0.07, zoom: 5, spd: 0.92, v: 790, fall: [150, 400, 0.9], pen: 0.9, snd: 'sniper' },
-  awm: { n: 'AWM .338', s: 'AWM', dmg: 135, head: 2.5, chest: 1.3, leg: 0.8, rate: 1.5, mag: 5, rel: 3.4, hip: 0.09, ads: 0, move: 0.045, pel: 1, rec: 0.08, zoom: 6, spd: 0.9, v: 915, fall: [200, 500, 0.92], pen: 0.95, snd: 'sniper' },
-  m82: { n: 'Barrett M82 .50', s: 'M82', dmg: 160, head: 2.5, chest: 1.3, leg: 0.8, rate: 0.7, mag: 10, rel: 4.2, hip: 0.1, ads: 0, move: 0.05, pel: 1, rec: 0.12, zoom: 6, spd: 0.82, v: 853, fall: [250, 600, 0.95], pen: 1, snd: 'sniper' },
   revolver: { n: 'Revolver .357', s: '.357', dmg: 55, head: 2, chest: 1.2, leg: 0.8, rate: 0.4, mag: 6, rel: 2.6, hip: 0.02, ads: 0.004, move: 0.01, pel: 1, rec: 0.06, zoom: 1.25, spd: 1.12, v: 440, fall: [20, 60, 0.65], pen: 0.4, snd: 'sniper' },
   knife: { n: 'Nôž', s: '🔪', dmg: 65, rate: 0.55, mag: 0, hip: 0, ads: 0, move: 0, zoom: 1, spd: 1.15, fall: [3, 3, 1] },
   grenade: { n: 'Granát', s: '💣', rate: 1, mag: 0, hip: 0, ads: 0, move: 0, zoom: 1, spd: 1.05, fall: [3, 3, 1] },
   rpg: { n: 'Raketomet', s: '🚀', rate: 2.5, mag: 0, hip: 0, ads: 0, move: 0, zoom: 1.3, spd: 0.9, fall: [200, 200, 1] },
 };
-export const WKEYS = ['ak47', 'm16', 'mp5', 'p90', 'scorpion', 'r870', 'm249', 'pkm', 'm60', 'mg42', 'svd', 'm24', 'awm', 'm82']; // hlavné zbrane na výber; 2 = revolver, 3 = nôž, 4 = granát, 5 = raketomet
+export const WKEYS = ['ak47', 'm16', 'mp5', 'uzi']; // jediné hlavné zbrane; 2 = revolver, 3 = nôž, 4 = granát, 5 = raketomet (len nájdený na mape)
 // raketomety na výber (slot 5): rýchlosť, spád, polomer, poškodenie, veľkosť, počet rakiet, pauza; navádzané (hom) hľadajú vozidlo (pozemné / letecké)
 export const LNCH = {
   rpg: { n: 'RPG-7', vw: 'rpg', rk: 2, rate: 2.5, len: 0.95, info: 'nenavádzaný, 2 rakety' },
@@ -128,7 +116,7 @@ export const TREES = [
   ['lovec', 'Lovec', '🏹', [['Odmena', 'peniaze za zabitie +15 %', 'loot', 0.15], ['Skúsený', 'XP +10 %', 'xp', 0.1], ['Lovecká odmena', 'peniaze za zabitie +15 %', 'loot', 0.15], ['Veterán', 'XP +10 %', 'xp', 0.1], ['Lovec trofejí', 'peniaze za zabitie +25 %', 'loot', 0.25]]],
 ];
 export const LOCK = 200; // zamknutý dom-úkryt (len proti horde): cena za odomknutie bonusu, platí sa raz za dom
-export const STANDS =[['r870', 250], ['m249', 400], ['pkm', 500], ['m82', 600]]; // stojany so zbraňou pri základni (len proti horde): zbraň, cena
+export const STANDS = [['uzi', 150], ['m16', 250]]; // stojany so zbraňou pri základni (len proti horde): zbraň, cena
 export const ZN = 64, WAVES = 20; // najviac zombíkov naraz, počet vĺn (každá piata s titanom)
 export const WN = { zombie: ['Zombík', '🧟'], car: ['Auto', '🚗'], tankram: ['Tank', '🛞 TANK'], air: ['Nálet', '✈ NÁLET'], crash: ['Havária', '💥'], fall: ['Pád', '🪂'], drone: ['Dron', '🚀 DRON'], kamikaze: ['Kamikadze dron', '🛸 KAMIKADZE'], bio: ['Jedovatý plyn', '☣ PLYN'], nfire: ['Zápalný granát', '🔥'], napalm: ['Napalm', '🔥 NAPALM'], atom: ['Atómovka', '☢ ATÓMOVKA'], boom: ['Výbuch', '💥'], stomp: ['Titan', '🦶'] };
 export const wName = (k) => W[k]?.n || VW[k]?.n || WN[k]?.[0] || 'Výbuch';
