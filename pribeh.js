@@ -32,6 +32,15 @@ export const NPC_TALK = {
   n_palo5a: ['Marko', 'Palo? Čo ti je? Daj dole tú kapucňu.'], n_palo5b: ['Palo', 'Nedám. Pohrýzlo ma to pri potoku. Pred tromi dňami.'],
   n_palo5c: ['Palo', 'Ja som to sem priniesol. Prepáč.'], n_palo5d: ['Palo', 'Kľúč od vrtuľníka je hore v komore. Choďte. Hneď.'],
   n_au_m:['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
+  // kapitola 2 „Vráťte nám ženy“ (bez nahrávok, len titulky): doktorka v škole, vzorky, uspávanie a sérum
+  c2_doc0: ['Doktorka', 'Konečne! Premena nie je navždy. Viem ich vrátiť, ale potrebujem vzorky.'],
+  c2_doc1: ['Doktorka', 'Nechala som ich v zbrojnici, na obecnom úrade a v škôlke. Prines všetky tri.'],
+  c2_doc2: ['Doktorka', 'Sérum je hotové. Revolver máš nabitý uspávacími šípkami. Ženy nezabíjaj, len ich uspi.'],
+  c2_doc3: ['Doktorka', 'Pri kostole niekoho videli. Uspi ju, kľakni si k nej a podaj sérum.'],
+  c2_doc4: ['Doktorka', 'Ostatné sú v Nirvána bare. A s nimi Nevesta. Tú už zachrániť nejde.'],
+  c2_doc5: ['Doktorka', 'Armáda je na ceste. Musíme vydržať v škole, kým prídu.'],
+  c2_doc6: ['Doktorka', 'Nákaza ide z Domu smútku pri kostole. Polož tam nálož a utekaj.'],
+  c2_zena: ['Žena', 'Kde to som? Je mi zima… Ďakujem. Idem za doktorkou.'],
 };
 
 export const LINES = {

@@ -79,8 +79,9 @@ export const ZK = [ // druhy zombíkov: meno, životy, rýchlosť, úder, mierka
   ['Zombík', 100, 2.4, 14, 1, 0x6f8a5a], ['Bežec', 70, 5.4, 10, 0.92, 0x8a7a4a], ['Obor', 550, 1.9, 38, 1.4, 0x4a5a48],
   ['Pľuvač', 80, 2.6, 10, 1, 0x86b03a], ['Titan', 9000, 1.8, 70, 6.5, 0x6a1c1c],
   ['Výbušák', 120, 2.1, 0, 1.15, 0xb3a33a], ['Pancierník', 320, 2.2, 22, 1.08, 0x3d4650], ['Plazivec', 60, 3.6, 12, 0.95, 0x7a6a5a],
+  ['Nevesta', 2600, 2.7, 32, 1.45, 0xe8e2d6], // 8 = boss kapitoly 2 v Nirvána bare (biele šaty)
 ];
-export const ZCASH = [10, 15, 50, 20, 1000, 25, 40, 15]; // odmena za druh zombíka
+export const ZCASH = [10, 15, 50, 20, 1000, 25, 40, 15, 300]; // odmena za druh zombíka
 export const SHOP = { // obchod v batohu (len proti horde): názov, znak, cena, popis
   nade: ['Granáty a rakety', '💣', 60, 'doplní 2 + 2'], medkit: ['Lekárnička', '🩹', 80, 'do batohu'], morf: ['Morffilum', '💉', 60, 'do batohu'],
   barr: ['Barikáda', '🧱', 120, 'múr z vriec pred teba'], mina: ['Mína', '💥', 90, 'položí sa pod nohy, vybuchne pri zombíkovi (max 6)'],
@@ -101,6 +102,10 @@ export const STORE = [14, 6, 18, 300]; // kampaň Kuzmice, obchod: zombíkov só
 export const BENZ = [3, 3, 6, 6]; // kampaň Kuzmice, agregát: kanistrov v garážach, do koľkých metrov od agregátu sa tankuje, sekúnd tankovania, najviac zombíkov naraz v tme
 export const HOLD = [60, 6, 12]; // kampaň Kuzmice, Marko drží dvere: koľko sekúnd vydržia, najviac zombíkov naraz dovtedy, koľko ich vtrhne, keď padnú
 export const LENKA = [4, 10]; // kampaň Kuzmice, Lenka: najviac zombíkov naraz počas jej záchrany, do koľkých metrov od vrtuľníka musí byť pri štarte
+// kapitola 2 „Vráťte nám ženy“ (dedina po výbuchu na Karlove): land = kde pristane vrtuľník (veľké ihrisko), rad = [polomer žiarenia okolo Karlova m, zranenie za s],
+// sleep = koľko s spí uspaná žena, cure = koľko s treba stáť pri nej so sérom, guard = [zombíkov pri vzorke / kostole, do koľkých m sa zjavia],
+// roam = koľko zombíkov sa túla po dedine, bar = [zombíkov pri bare, do koľkých m sa útok spustí], hold = [s obrany školy, najviac naraz], bomb = [s kladenia nálože, s do výbuchu, bezpečná vzdialenosť m (atómovka zabije do 55 m, zraní do 95 m)]
+export const C2 = { land: [-135, 258], rad: [70, 6], sleep: 30, cure: 4, guard: [6, 30], roam: 6, bar: [10, 40], hold: [120, 10], bomb: [8, 30, 100] };
 export const START = [40, 10]; // kampaň Kuzmice, Svitanie: koľko sekúnd štartuje motor vrtuľníka, najviac zombíkov naraz počas štartu
 // zručnosti: XP dávajú úrovne (úroveň L od LEVEL·L·(L+1) XP: 50, 150, 300, 500…), každá úroveň = 1 bod; v strome sa odomyká zhora nadol
 // [kľúč, názov, ikona, [[zručnosť, popis, účinok, hodnota], …]]; účinky: dmg = poškodenie +, rel = čas nabíjania ×, arm = zranenia ×, regen = život za s +, spd = pohyb ×, cash = peniaze na štart, vest = vesta na štart,
