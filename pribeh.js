@@ -30,7 +30,7 @@ export const NPC_TALK = {
   n_lenka7a:['Lenka', 'Haló! Som tu, v dome! Neodchádzajte bez mňa!'], n_lenka7b: ['Lenka', 'Vedela som, že prídeš. Idem za tebou.'], // misia 7
   // kampaň Kuzmice, misia 5: Palo v dome
   n_palo5a: ['Marko', 'Palo? Čo ti je? Daj dole tú kapucňu.'], n_palo5b: ['Palo', 'Nedám. Pohrýzlo ma to pri potoku. Pred tromi dňami.'],
-  n_palo5c: ['Palo', 'Ja som to sem priniesol. Prepáč.'], n_palo5d: ['Palo', 'Kľúč od vrtuľníka je na povale. Choďte. Hneď.'],
+  n_palo5c: ['Palo', 'Ja som to sem priniesol. Prepáč.'], n_palo5d: ['Palo', 'Kľúč od vrtuľníka je hore v komore. Choďte. Hneď.'],
   n_au_m:['Marko', 'Au! Na mňa nestrieľaj!'], n_au_z: ['Žena', 'Au! Na mňa nestrieľaj!'],
 };
 
