@@ -151,6 +151,16 @@ body.padon #touch, body.padon #slots, body.padon #bUse.sbtn.touchonly { display:
 @keyframes pulse { to { background: rgba(255,176,32,.55); } }
 #top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 900; text-shadow: 0 2px 3px #000; }
 #sc { font-size: 14px; letter-spacing: .03em; background: rgba(0,0,0,.4); padding: 3px 11px; border-radius: 8px; white-space: nowrap; }
+#mis { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 150px; max-width: 240px; background: rgba(10,14,18,.62); border-left: 3px solid var(--acc); border-radius: 6px; padding: 6px 10px 7px; font-size: 12px; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
+#misH { display: block; font-size: 10px; letter-spacing: .1em; color: var(--acc); }
+#misO { display: block; font-weight: 800; font-size: 14px; }
+#misL { margin: 6px 0 0; padding-left: 20px; line-height: 1.5; }
+#misL li { opacity: .75; } #misL li.done { opacity: .45; text-decoration: line-through; } #misL li.cur { opacity: 1; color: var(--acc); font-weight: 800; }
+#misB { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; background: rgba(10,14,18,.7); border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); padding: 10px 34px; animation: misb 4s forwards; text-shadow: 0 2px 3px #000; }
+#misB small { display: block; font-size: 12px; letter-spacing: .25em; color: var(--acc); font-weight: 900; }
+#misB b { display: block; font-size: 30px; font-weight: 900; font-style: italic; }
+#misB span { display: block; font-size: 14px; opacity: .9; }
+@keyframes misb { 0% { opacity: 0; transform: translate(-50%, -10px); } 10%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 #timer { font-size: 12px; opacity: .85; margin-top: 3px; letter-spacing: .06em; }
 #feed { position: absolute; top: 100px; right: max(12px, env(safe-area-inset-right)); text-align: right; font-size: 13px; font-weight: 700; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 #feed div { background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 6px; animation: fin .2s; }
@@ -365,6 +375,8 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
   <div id="uavon" class="hidden">● UAV AKTÍVNE</div>
   <div id="streaks"><button class="sbtn hidden" id="s0" data-b="s0">UAV</button><button class="sbtn hidden" id="s1" data-b="s1">NÁLET</button></div>
   <div id="top"><div id="sc"></div><div id="timer"></div></div>
+  <div id="mis" class="hidden" title="Misie (J)"><b id="misH"></b><span id="misO"></span><ol id="misL" class="hidden"></ol></div>
+  <div id="misB" class="hidden"></div>
   <div id="place"></div>
   <div id="navA" class="hidden"><i>▲</i><span></span></div>
   <div id="feed"></div>
@@ -552,7 +564,7 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 // zámok verejnej verzie: hra je v game.enc zašifrovaná kódom (tools\zamok.mjs); nesprávny kód sa nedá rozšifrovať
 const el = (i) => document.getElementById(i), KEY = 'svagor_kod';
 async function unlock(code) {
-  const buf = new Uint8Array(await (await fetch('game.enc?v=2612151322')).arrayBuffer());
+  const buf = new Uint8Array(await (await fetch('game.enc?v=2612211209')).arrayBuffer());
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toUpperCase()), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const src = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));

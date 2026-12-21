@@ -40,6 +40,9 @@ export const NPC_TALK = {
   c2_doc4: ['Doktorka', 'Ostatné sú v Nirvána bare. A s nimi Nevesta. Tú už zachrániť nejde.'],
   c2_doc5: ['Doktorka', 'Armáda je na ceste. Musíme vydržať v škole, kým prídu.'],
   c2_doc6: ['Doktorka', 'Nákaza ide z Domu smútku pri kostole. Polož tam nálož a utekaj.'],
+  c2_doc7: ['Doktorka', 'Na obecnom úrade je vysielačka. Drž ju zapnutú, kým sa ozve armáda. Hluk ich ale priláka.'],
+  c2_doc8: ['Doktorka', 'Ženám došli sily. Zdravotníci nechali lieky v Pohostinstve. Prines všetky.'],
+  c2_doc9: ['Doktorka', 'Vojaci hovoria, že rozbušku má Ženích. Čaká pri kostole a človek to už nie je.'],
   c2_zena: ['Žena', 'Kde to som? Je mi zima… Ďakujem. Idem za doktorkou.'],
 };
 
